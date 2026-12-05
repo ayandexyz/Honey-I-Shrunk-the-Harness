@@ -102,7 +102,12 @@ export interface ProviderCatalogueEntry {
  */
 const OVERRIDES: Record<string, Partial<ProviderCatalogueEntry>> = {
   anthropic: {
-    defaultModel: "claude-sonnet-4-5",
+    // Verified against the live API 2026-12-06: `claude-sonnet-4-5` is
+    // rejected ("model: claude-sonnet-4-5"). Every call that relies on the
+    // default — memory extraction and the session-end flush pass no model —
+    // failed in ~400ms, logged only at debug level, so automatic memory saved
+    // nothing on Anthropic. Same tier as the retired default.
+    defaultModel: "claude-sonnet-5-5",
     effortFamily: "anthropic",
   },
   openai: {

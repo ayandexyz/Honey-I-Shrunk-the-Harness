@@ -11,6 +11,33 @@ be "fixed" → `docs/DECISIONS.md`.
 
 ## Small known limitations
 
+### A memory extraction that always fails is invisible (found 2026-12-06)
+
+**Status:** real fix.
+
+`extractMemories` and `flushSessionMemory` swallow every error into
+`logger.debug`, and `memory.auxiliary` records only `outcome: "failed"` with no
+error text. When the Anthropic `defaultModel` went stale
+(`claude-sonnet-4-5`, rejected by the API), every automatic extraction on
+Anthropic failed in ~400ms for an unknown length of time and nothing said so:
+the only lessons saved were ones the model wrote with the `memory` tool itself
+(`evals/memory-corrections.jsonl`, 15/15 flushes failed). Never throwing into
+the loop is right (spec D5); being silent is not. Record the error class/status
+on `memory.auxiliary` (no message bodies), and notice once per process when
+extraction fails repeatedly. Also: extraction and the flush pass no `model`,
+so they track a hand-written default that rots (`catalogue.ts` OVERRIDES).
+
+### `eval ab` silently ignores unknown flags (found 2026-12-05)
+
+**Status:** real fix.
+
+`freecode eval ab … --model x/y` is accepted and dropped: `ab` takes the model
+inside each side's variant (`model=x/y,env:…`), but yargs is not strict there,
+so both sides ran the default model (`claude-opus-5-5`) and the run measured
+nothing (experiment `2026-12-05-harness-sessions-1`, rejected). `eval` itself
+has `--model`, so the habit carries over. Make `ab` strict, or accept `--model`
+as "both sides".
+
 ### The compaction eval cases are 20KB JSONL lines (added 2026-09-08, updated 2026-09-29)
 
 **Status:** known, cosmetic, needs a paid run to fix.
