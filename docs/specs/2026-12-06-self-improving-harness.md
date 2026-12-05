@@ -2,7 +2,8 @@
 
 > **Status:** Draft 2026-12-06. Phase 0 built 2026-12-06 (`eval/improve/split.ts`,
 > `freecode eval split`). Phase 1 built 2026-12-06 (`eval/improve/evidence.ts`,
-> `render.ts`, `sessions.ts`).
+> `render.ts`, `sessions.ts`). Phase 2 built 2026-12-06 (`propose.ts`,
+> `propose-prompt.ts`, `checks.ts`, `variant.ts`, `candidate.ts`); live check §4.5.
 > **Precursor (built):** `a829b8b8` — automatic memory extraction saved nothing
 > on Anthropic (retired default model). With it fixed, `memory-corrections` on
 > Haiku 5.5 went 11/15 → 15/15 with no harness change, which is why the
@@ -150,9 +151,18 @@ and uses `FREECODE_SYSTEM_FILE`; that is the only way to retract a rule, which
 `todo-threshold.md` needed.
 
 The proposer runs on a stronger model than the one being scored (default:
-the configured main model; `--proposer` overrides). It must not be the scored
-model: the same family writing and grading its own instructions is the
-collision `assertNoCollision` exists to prevent for judges.
+the configured main model; `--proposer` overrides).
+
+*Dropped from the first draft:* "the proposer must not be the scored
+model's family". That rule (`assertNoCollision`) exists for judges, whose
+self-preference biases a score. Here the trajectory and coding scores are
+deterministic, the judged suite's judge rule is already enforced by the
+runner, and by its vendor-level definition it would refuse Opus proposing for
+Haiku. The guard against a model-specific rule is §7's confirmation on the
+daily model.
+
+Evidence is printed with the labels a proposal must cite: `case:<id>` and
+`signal:<warn:reason | denied:source>` (`render.ts` `citableFrom`).
 
 ### 4.3 What the proposer must never write (in its prompt)
 
@@ -177,6 +187,26 @@ A candidate is dropped before stage 1, with the reason recorded, if:
   one section;
 - its `evidence` cites fewer than two items (§4.3);
 - its text normalises to one already in the ledger.
+
+### 4.5 Live check (2026-12-06)
+
+One Opus 5.5 call on recorded MiniMax-M3 runs (trajectory 2026-10-19T21:30,
+coding 2026-10-17T20:40), search split only: 4 failing cases, 29 passing,
+3 session signals, 7,021 chars of evidence, ledger of 60. 14,414 input /
+1,869 output tokens, 20s, no parse errors. Three candidates, all passed §4.4.
+Read by hand, two weaknesses the static checks cannot see:
+
+- **Two rules in one candidate** ("answer from the command's output" + "run
+  the shipped check after editing"): a win could not be credited to either.
+- **Citations that satisfy the two-item rule only formally**: one cited
+  `signal:denied:user` (a user refusing a permission) for a rule about
+  repeated searches; another rested on one case plus the generic
+  `warn:no_progress`.
+
+Response: two lines added to the proposer prompt (one rule per change; cite
+only evidence the rule would have changed), not yet re-run. Whether the
+two-item rule should require two *failing cases* when a signal is that
+generic is §11 Q5.
 
 ## 5. Search and held-out split
 
@@ -241,7 +271,7 @@ usual one). A Haiku win that does not transfer is a Haiku tweak.
 |---|---|---|
 | 0 ✅ | `eval/improve/split.ts` (§5), `freecode eval split` (`cli/commands/eval-split.ts`) | unit tests: deterministic, quarantine excluded, ≈⅓ held-out |
 | 1 ✅ | `eval/improve/evidence.ts` (case + session folds), `render.ts` (24K-char budget), `sessions.ts` (real-session ids) | unit tests on a fixture report and fixture rollout; size bound holds |
-| 2 | `eval/improve/propose.ts` + `checks.ts` (§4.2–4.4) | unit tests for every static check; one live proposer call on a recorded report |
+| 2 ✅ | `eval/improve/propose.ts` + `checks.ts` (§4.2–4.4) | unit tests for every static check; one live proposer call on a recorded report |
 | 3 | `eval/improve/run.ts` + CLI: budget projection, stages, ledger, report | unit tests with a stub `runAb`; `ab.ts` untouched |
 | 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10 |
 
@@ -284,3 +314,7 @@ or §5, and gets a new static check before the next run.
    enough for stage 2 to catch a regression, or should the split be
    stratified (e.g. by `failureCategory`) instead of a plain hash? Changing
    it means a new salt (§5).
+5. Signals are cheap to cite: `warn:no_progress` (14 sessions) fits nearly
+   any rule. Should a signal count toward §4.3's two items only when it
+   occurs in some minimum number of sessions, or should two failing cases be
+   required whenever the only signal cited is that generic?

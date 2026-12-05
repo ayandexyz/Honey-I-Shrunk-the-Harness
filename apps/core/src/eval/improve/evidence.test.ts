@@ -136,7 +136,7 @@ test("renderEvidence shows every section when it fits", () => {
     sinceDays: 14,
   });
   assert.match(out, /Failing eval cases \(0\)/);
-  assert.match(out, /must not break \(2\)\n\na, b/);
-  assert.match(out, /warn:no_progress — 2× in 1 session/);
+  assert.match(out, /must not break \(2\)\n\ncase:a, case:b/);
+  assert.match(out, /### signal:warn:no_progress — 2× in 1 session/);
   assert.doesNotMatch(out, /truncated/);
 });

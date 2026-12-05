@@ -8,6 +8,7 @@
 // announced, so the proposer never mistakes a truncated list for a short one.
 // =============================================================================
 
+import type { EvidenceKind } from "./checks.js";
 import type { CaseEvidence, SignalEvidence } from "./evidence.js";
 
 export const DEFAULT_BUDGET_CHARS = 24_000;
@@ -23,7 +24,7 @@ export interface EvidenceInput {
 }
 
 function caseBlock(c: CaseEvidence): string {
-  const lines = [`### ${c.suite}/${c.caseId} — passed ${c.passed}/${c.ran}`, "", "Prompt:", "", quote(c.prompt)];
+  const lines = [`### case:${c.caseId} (${c.suite}) — passed ${c.passed}/${c.ran}`, "", "Prompt:", "", quote(c.prompt)];
   c.trials.forEach((t, i) => {
     lines.push("", `Failed trial ${i + 1}: ${t.reason}`);
     if (t.calls.length) lines.push("Calls:", ...t.calls.map((x) => `- ${x}`));
@@ -34,7 +35,7 @@ function caseBlock(c: CaseEvidence): string {
 }
 
 function signalBlock(s: SignalEvidence): string {
-  const lines = [`### ${s.signal} — ${s.occurrences}× in ${s.sessions} session(s)`];
+  const lines = [`### signal:${s.signal} — ${s.occurrences}× in ${s.sessions} session(s)`];
   s.examples.forEach((calls, i) => {
     lines.push("", `Example ${i + 1}, calls before it:`, ...calls.map((x) => `- ${x}`));
   });
@@ -50,7 +51,7 @@ export function renderEvidence(input: EvidenceInput, budget = DEFAULT_BUDGET_CHA
     `## Failing eval cases (${input.failing.length})`,
     ...input.failing.map(caseBlock),
     `## Passing eval cases — must not break (${input.passing.length})`,
-    input.passing.join(", ") || "(none)",
+    input.passing.map((id) => `case:${id}`).join(", ") || "(none)",
     `## Real sessions — ${input.sessionCount} in the last ${input.sinceDays} days`,
     ...(input.signals.length ? input.signals.map(signalBlock) : ["(no warnings or refusals)"]),
   ];
@@ -63,5 +64,19 @@ export function renderEvidence(input: EvidenceInput, budget = DEFAULT_BUDGET_CHA
     }
     out += next;
   }
+  return out;
+}
+
+/**
+ * The labels the proposer may cite, exactly as `renderEvidence` prints them.
+ * Built from the full input, so a block the budget cut is still citable — the
+ * proposer cannot cite what it never saw, and a cut block it did not see is
+ * merely unused.
+ */
+export function citableFrom(input: EvidenceInput): Map<string, EvidenceKind> {
+  const out = new Map<string, EvidenceKind>();
+  for (const id of input.passing) out.set(`case:${id}`, "passing");
+  for (const c of input.failing) out.set(`case:${c.caseId}`, "failing");
+  for (const s of input.signals) out.set(`signal:${s.signal}`, "signal");
   return out;
 }
