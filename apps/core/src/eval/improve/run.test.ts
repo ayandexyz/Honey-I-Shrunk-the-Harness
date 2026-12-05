@@ -1,0 +1,205 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { AbOptions, AbReport } from "../ab-run.js";
+import type { ExperimentExtra } from "../experiments.js";
+import type { CaseResult, EvalCase, TrialResult } from "../types.js";
+import type { Candidate } from "./candidate.js";
+import { abCase, abReport } from "./fixtures.test-util.js";
+import { renderReport } from "./report.js";
+import { runImprove, type ImproveDeps, type ImproveOptions } from "./run.js";
+import { splitSide } from "./split.js";
+
+// 30 cases so both splits are non-empty; ids are generic so no candidate text quotes one.
+const CASES: EvalCase[] = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, prompt: `prompt ${i}` }) as EvalCase);
+const SEARCH = CASES.filter((c) => splitSide("trajectory", c.id) === "search").map((c) => c.id);
+const HELD_OUT = CASES.filter((c) => splitSide("trajectory", c.id) === "heldOut").map((c) => c.id);
+const SYSTEM = "# FreeCode\n\n## Tools\n\nUse tools.\n";
+
+const trial = (passed: boolean, cost = 0.01): TrialResult => ({
+  passed,
+  reason: passed ? "ok" : "wrong tool",
+  durationMs: 1,
+  inputTokens: 0,
+  outputTokens: 0,
+  costUsd: cost,
+});
+
+const candidate = (text: string, evidence = [`case:${SEARCH[0]}`, `case:${SEARCH[1]}`]): Candidate => ({
+  hypothesis: `h: ${text}`,
+  pattern: "p",
+  evidence,
+  kind: "append",
+  text,
+});
+
+interface Harness {
+  deps: ImproveDeps;
+  abCalls: AbOptions[];
+  records: Array<{ hypothesis: string; extra: ExperimentExtra }>;
+  files: Map<string, string>;
+}
+
+function harness(over: {
+  candidates?: Candidate[];
+  baselineCost?: number;
+  allPass?: boolean;
+  ab?: (o: AbOptions) => AbReport;
+  proposerCost?: number;
+}): Harness {
+  const h: Harness = { abCalls: [], records: [], files: new Map(), deps: undefined as unknown as ImproveDeps };
+  h.deps = {
+    loadCases: () => CASES,
+    quarantine: () => new Set(),
+    runBaseline: async (split) => ({
+      costUsd: "baselineCost" in over ? over.baselineCost : 1,
+      suites: split.map(({ suite, ids }) => ({
+        suite,
+        cases: CASES.filter((c) => ids.includes(c.id)),
+        // The first two search cases fail unless everything passes.
+        results: ids.map((id, i): CaseResult => {
+          const ok = over.allPass || i > 1;
+          return { id, trials: [trial(ok), trial(ok), trial(ok)], passed: ok, consistent: ok, quarantined: false };
+        }),
+      })),
+    }),
+    realSessions: () => [],
+    loadEvents: () => [],
+    systemMd: () => SYSTEM,
+    ledger: () => [],
+    priorVariants: () => [],
+    propose: async () => ({ candidates: over.candidates ?? [], errors: [], raw: "{}" }),
+    proposerCost: () => ("proposerCost" in over ? over.proposerCost : 0.2),
+    runAb: async (o) => {
+      h.abCalls.push(o);
+      return (over.ab ?? (() => abReport(o.suite, o.only.map((id) => abCase(id, { passed: 3 }, { passed: 3 })))))(o);
+    },
+    saveAbReport: () => `/ab/${h.abCalls.length}.json`,
+    record: (hypothesis, _r, _p, extra) => h.records.push({ hypothesis, extra }),
+    writeFile: (file, content) => h.files.set(file, content),
+    log: () => {},
+  };
+  return h;
+}
+
+const opts = (over: Partial<ImproveOptions> = {}): ImproveOptions => ({
+  suites: ["trajectory"],
+  model: "anthropic/claude-haiku-5-5",
+  candidates: 4,
+  maxUsd: 20,
+  trials: 3,
+  sinceDays: 90,
+  runId: "run1",
+  variantDir: "/variants",
+  runDir: "/run",
+  ...over,
+});
+
+/** Search: the first two search cases go 0/3 → 3/3. Held-out: unchanged, or as given. */
+const winning = (heldOut: (id: string) => ReturnType<typeof abCase>) => (o: AbOptions) =>
+  abReport(
+    o.suite,
+    o.only.map((id) =>
+      HELD_OUT.includes(id)
+        ? heldOut(id)
+        : abCase(id, { passed: SEARCH.indexOf(id) < 2 ? 0 : 3 }, { passed: 3 }),
+    ),
+  );
+
+test("stops before proposing when the baseline cost is unknown", async () => {
+  const h = harness({ baselineCost: undefined, candidates: [candidate("a")] });
+  const r = await runImprove(opts(), h.deps);
+  assert.match(r.stopped ?? "", /baseline cost unknown/);
+  assert.equal(h.abCalls.length, 0);
+});
+
+test("stops when no search case failed", async () => {
+  const r = await runImprove(opts(), harness({ allPass: true }).deps);
+  assert.match(r.stopped ?? "", /no search case failed/);
+});
+
+test("stops when the proposer is unpriced", async () => {
+  const r = await runImprove(opts(), harness({ proposerCost: undefined, candidates: [candidate("a")] }).deps);
+  assert.match(r.stopped ?? "", /proposer cost unknown/);
+});
+
+test("a candidate that fails a static check costs nothing and is not recorded", async () => {
+  const h = harness({ candidates: [candidate("Use a tool.", [`case:${SEARCH[0]}`])] });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "dropped");
+  assert.equal(h.abCalls.length, 0);
+  assert.equal(h.records.length, 0);
+});
+
+test("search runs only search cases, with the variant on the candidate side alone", async () => {
+  const h = harness({ candidates: [candidate("Read before editing.")] });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "rejected");
+  assert.deepEqual(h.abCalls[0].only, SEARCH);
+  assert.equal(h.abCalls[0].baseline.env.FREECODE_APPEND_SYSTEM_FILE, undefined);
+  assert.ok("FREECODE_APPEND_SYSTEM_FILE" in h.abCalls[0].baseline.env, "baseline explicitly unsets it");
+  assert.equal(h.abCalls[0].candidate.env.FREECODE_APPEND_SYSTEM_FILE, "/variants/run1-1.md");
+  assert.equal(h.files.get("/variants/run1-1.md"), "Read before editing.\n");
+  assert.equal(h.abCalls.length, 1, "held-out never runs after a search failure");
+  assert.deepEqual(h.records.map((x) => [x.extra.verdict, x.extra.improveStage]), [["rejected", "search"]]);
+  assert.match(h.records[0].extra.note ?? "", /^auto: search: net passes \+0/);
+});
+
+test("a candidate that wins search and holds held-out survives, with null verdicts", async () => {
+  const h = harness({ candidates: [candidate("Read before editing.")], ab: winning((id) => abCase(id, { passed: 3 }, { passed: 3 })) });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "survived", r.outcomes[0].reason);
+  assert.deepEqual(h.abCalls[1].only, HELD_OUT);
+  assert.deepEqual(h.records.map((x) => [x.extra.verdict, x.extra.improveStage, x.extra.source]), [
+    [null, "search", "improve"],
+    [null, "heldOut", "improve"],
+  ]);
+  assert.match(h.records[0].extra.note ?? "", /confirm on the daily model/);
+  assert.match(renderReport(r), /## Needs you\n\n- #1 survived both stages/);
+});
+
+test("a held-out regression rejects, and its note names no held-out case", async () => {
+  const h = harness({
+    candidates: [candidate("Read before editing.")],
+    ab: winning((id) => abCase(id, { passed: 3 }, { passed: id === HELD_OUT[0] ? 0 : 3 })),
+  });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "rejected");
+  for (const rec of h.records) {
+    assert.equal(rec.extra.verdict, "rejected");
+    assert.doesNotMatch(rec.extra.note ?? "", new RegExp(`\\b${HELD_OUT[0]}\\b`));
+  }
+  assert.match(renderReport(r), /Nothing: no candidate survived/);
+});
+
+test("the budget stops a stage it cannot cover, and the run with it", async () => {
+  // Baseline $1 + proposer $0.2 spent, a search stage projects to $2: $3.30
+  // admits the first, whose real spend ($0.20 a case) leaves nothing for the second.
+  const h = harness({ candidates: [candidate("Read before editing."), candidate("Batch reads.")] });
+  const r = await runImprove(opts({ maxUsd: 3.3 }), h.deps);
+  assert.equal(r.outcomes[0].status, "rejected", "first candidate fits");
+  assert.equal(r.outcomes.length, 2);
+  assert.equal(r.outcomes[1].status, "budget");
+  assert.match(r.stopped ?? "", /budget/);
+  assert.equal(h.abCalls.length, 1);
+});
+
+test("passing search but out of budget for held-out leaves the verdict to a person", async () => {
+  // Search costs $0.20 a case (both sides); held-out is projected from that by
+  // case count. Leave one cent less than the projection.
+  const h = harness({ candidates: [candidate("Read before editing.")], ab: winning((id) => abCase(id, { passed: 3 }, { passed: 3 })) });
+  const searchCost = SEARCH.length * 0.2;
+  const heldOutEstimate = searchCost * (HELD_OUT.length / SEARCH.length);
+  const r = await runImprove(opts({ maxUsd: 1.2 + searchCost + heldOutEstimate - 0.01 }), h.deps);
+  assert.equal(r.outcomes[0].status, "budget");
+  assert.match(r.outcomes[0].reason ?? "", /passed search/);
+  assert.deepEqual(h.records.map((x) => x.extra.verdict), [null]);
+  assert.match(renderReport(r), /#1 passed search, held-out not run/);
+});
+
+test("evidence and the proposer's raw reply are written to the run dir", async () => {
+  const h = harness({ candidates: [] });
+  await runImprove(opts(), h.deps);
+  assert.match(h.files.get("/run/evidence.md") ?? "", new RegExp(`case:${SEARCH[0]}`));
+  assert.doesNotMatch(h.files.get("/run/evidence.md") ?? "", new RegExp(`case:${HELD_OUT[0]}\\b`));
+  assert.equal(h.files.get("/run/proposer.txt"), "{}");
+});

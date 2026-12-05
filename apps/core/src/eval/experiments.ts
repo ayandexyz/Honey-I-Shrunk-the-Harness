@@ -57,7 +57,17 @@ export interface ExperimentRecord {
   provenance?: AbReport["provenance"];
   /** Case selection, resolved models and per-case tallies survive temp cleanup. */
   cases?: AbCaseResult[];
+  /** Written by `eval improve` rather than a person (spec 2026-12-06 §7). */
+  source?: "improve";
+  /** The `eval improve` run, and which split this entry scored. */
+  improveRun?: string;
+  improveStage?: "search" | "heldOut";
 }
+
+/** What `eval improve` adds to an entry; a person's `eval ab` passes none. */
+export type ExperimentExtra = Partial<
+  Pick<ExperimentRecord, "verdict" | "note" | "source" | "improveRun" | "improveStage">
+>;
 
 export function experimentsPath(): string {
   return path.join(evalsDir(), "experiments.jsonl");
@@ -115,6 +125,7 @@ export function recordExperiment(
   hypothesis: string,
   report: AbReport,
   reportPath?: string,
+  extra: ExperimentExtra = {},
 ): ExperimentRecord {
   const existing = loadExperiments();
   const day = report.ranAt.slice(0, 10);
@@ -143,6 +154,7 @@ export function recordExperiment(
       candidate: totalsOf(report.cases, "candidate"),
     },
     verdict: null,
+    ...extra,
   };
   const file = experimentsPath();
   fs.mkdirSync(path.dirname(file), { recursive: true });

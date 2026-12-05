@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { judgeStage } from "./acceptance.js";
+import { abCase, abReport } from "./fixtures.test-util.js";
+
+const verdict = (stage: "search" | "heldOut", cases: ReturnType<typeof abCase>[]) =>
+  judgeStage(stage, [abReport("trajectory", cases)]);
+
+test("search passes with net +2, no big drop, cost within 10%", () => {
+  const v = verdict("search", [abCase("a", { passed: 1 }, { passed: 3, cost: 0.105 }), abCase("b", { passed: 3 }, { passed: 3 })]);
+  assert.equal(v.pass, true, v.reason);
+  assert.equal(v.reason, "passes 4 → 6");
+});
+
+test("search needs net +2: +1 is noise", () => {
+  const v = verdict("search", [abCase("a", { passed: 1 }, { passed: 2 })]);
+  assert.equal(v.pass, false);
+  assert.match(v.reason, /net passes \+1, needs \+2/);
+});
+
+test("search rejects a case down by two even when the net is positive", () => {
+  const v = verdict("search", [
+    abCase("a", { passed: 0 }, { passed: 3 }),
+    abCase("b", { passed: 1 }, { passed: 3 }),
+    abCase("c", { passed: 1 }, { passed: 0 }),
+    abCase("d", { passed: 3 }, { passed: 1 }),
+  ]);
+  assert.equal(v.pass, false);
+  assert.match(v.reason, /majority pass → fail: trajectory\/d/);
+});
+
+test("a majority flip by one trial fails either stage", () => {
+  for (const stage of ["search", "heldOut"] as const) {
+    const v = verdict(stage, [abCase("a", { passed: 2 }, { passed: 1 }), abCase("b", { passed: 0 }, { passed: 3 })]);
+    assert.equal(v.pass, false, stage);
+    assert.match(v.reason, /majority pass → fail/);
+  }
+});
+
+test("held-out only has to not lose passes", () => {
+  assert.equal(verdict("heldOut", [abCase("a", { passed: 3 }, { passed: 3 })]).pass, true);
+  const v = verdict("heldOut", [abCase("a", { passed: 1 }, { passed: 0 })]);
+  assert.equal(v.pass, false);
+  assert.match(v.reason, /held-out passes 1 → 0/);
+});
+
+test("held-out reasons count cases and never name them", () => {
+  const v = verdict("heldOut", [abCase("secret-held-out-id", { passed: 3 }, { passed: 0 })]);
+  assert.match(v.reason, /1 held-out case\(s\)/);
+  assert.doesNotMatch(v.reason, /secret-held-out-id/);
+});
+
+test("an infrastructure failure makes the stage inconclusive", () => {
+  const v = verdict("search", [abCase("a", { passed: 0 }, { passed: 2, ran: 2 }), abCase("b", { passed: 0 }, { passed: 3 })]);
+  assert.equal(v.pass, false);
+  assert.match(v.reason, /inconclusive: infrastructure failures in trajectory\/a/);
+});
+
+test("cost: over +10% fails, unpriced fails", () => {
+  const over = verdict("search", [abCase("a", { passed: 0, cost: 1 }, { passed: 3, cost: 1.2 })]);
+  assert.match(over.reason, /cost \+20%, over \+10%/);
+  const unpriced = verdict("search", [abCase("a", { passed: 0 }, { passed: 3, unpriced: 1 })]);
+  assert.match(unpriced.reason, /cost unknown/);
+});
+
+test("cases from several suites are judged together", () => {
+  const v = judgeStage("search", [
+    abReport("trajectory", [abCase("a", { passed: 2 }, { passed: 3 })]),
+    abReport("coding", [abCase("b", { passed: 2 }, { passed: 3 })]),
+  ]);
+  assert.equal(v.pass, true, v.reason);
+});

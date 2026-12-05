@@ -1,0 +1,92 @@
+// =============================================================================
+// The real side effects behind `runImprove` (the tests stub every one).
+// Spec: docs/specs/2026-12-06-self-improving-harness.md §3, §7
+// =============================================================================
+
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { initProviders } from "../../providers/index.js";
+import { priceUsd } from "../../providers/pricing.js";
+import { loadSessionEvents } from "../../rollout/history.js";
+import { runAb } from "../ab-run.js";
+import { saveAbReport } from "../ab-artifacts.js";
+import { evalRoot, loadSuite } from "../dataset.js";
+import { loadExperiments, recordExperiment } from "../experiments.js";
+import { loadQuarantine } from "../quarantine.js";
+import { runBaseline } from "./baseline.js";
+import { propose, providerComplete } from "./propose.js";
+import type { ImproveDeps } from "./run.js";
+import { evalSessionIds, recentRealSessions } from "./sessions.js";
+
+/** Real sessions folded per run; the newest win. */
+const MAX_SESSIONS = 200;
+
+const splitModel = (spec: string) => {
+  const slash = spec.indexOf("/");
+  if (slash <= 0) throw new Error(`expected provider/model, got "${spec}"`);
+  return { provider: spec.slice(0, slash), model: spec.slice(slash + 1) };
+};
+
+export function systemMdPath(): string {
+  return path.join(evalRoot(), "apps", "core", "src", "session", "prompt", "system.md");
+}
+
+/** Every variant file the ledger has already run, read back for the duplicate check. */
+function priorVariants(): string[] {
+  const out: string[] = [];
+  for (const r of loadExperiments()) {
+    for (const side of Object.values(r.sides ?? {})) {
+      for (const [k, v] of Object.entries(side)) {
+        if (!/SYSTEM_FILE$/.test(k) || typeof v !== "string") continue;
+        const file = path.resolve(evalRoot(), v);
+        if (fs.existsSync(file)) out.push(fs.readFileSync(file, "utf-8"));
+      }
+    }
+  }
+  return out;
+}
+
+export function defaultDeps(proposer: string): ImproveDeps {
+  const p = splitModel(proposer);
+  return {
+    loadCases: loadSuite,
+    quarantine: loadQuarantine,
+    runBaseline,
+    realSessions: (sinceDays) =>
+      recentRealSessions({ sinceMs: Date.now() - sinceDays * 86_400_000, exclude: evalSessionIds(), limit: MAX_SESSIONS })
+        .map((id) => ({ id, events: loadSessionEvents(id)?.events ?? [] }))
+        .filter((s) => s.events.length > 0),
+    loadEvents: (id) => loadSessionEvents(id)?.events ?? null,
+    systemMd: () => fs.readFileSync(systemMdPath(), "utf-8"),
+    ledger: loadExperiments,
+    priorVariants,
+    propose: async (input) => {
+      await initProviders();
+      return propose({ ...input, complete: providerComplete(p.provider, p.model) });
+    },
+    proposerCost: (r) =>
+      r.usage
+        ? priceUsd(p.provider, p.model, {
+            inputTokens: r.usage.inputTokens,
+            outputTokens: r.usage.outputTokens,
+            cacheReadTokens: r.usage.cacheReadInputTokens,
+            cacheWriteTokens: r.usage.cacheWriteInputTokens,
+          })
+        : undefined,
+    runAb: (options) => runAb(options),
+    saveAbReport: (report) => saveAbReport(report),
+    record: (hypothesis, report, reportPath, extra) => {
+      recordExperiment(hypothesis, report, reportPath, extra);
+    },
+    writeFile: (file, content) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content, "utf-8");
+    },
+    log: (line) => console.error(line),
+  };
+}
+
+export function runDirFor(runId: string): string {
+  return path.join(os.homedir(), ".freecode", "improve", runId);
+}

@@ -3,7 +3,8 @@
 > **Status:** Draft 2026-12-06. Phase 0 built 2026-12-06 (`eval/improve/split.ts`,
 > `freecode eval split`). Phase 1 built 2026-12-06 (`eval/improve/evidence.ts`,
 > `render.ts`, `sessions.ts`). Phase 2 built 2026-12-06 (`propose.ts`,
-> `propose-prompt.ts`, `checks.ts`, `variant.ts`, `candidate.ts`); live check §4.5.
+> `propose-prompt.ts`, `checks.ts`, `variant.ts`, `candidate.ts`); live check §4.5. Phase 3 built 2026-12-06 (`run.ts`, `score.ts`,
+> `acceptance.ts`, `baseline.ts`, `report.ts`, `deps.ts`, `freecode eval improve`).
 > **Precursor (built):** `a829b8b8` — automatic memory extraction saved nothing
 > on Anthropic (retired default model). With it fixed, `memory-corrections` on
 > Haiku 5.5 went 11/15 → 15/15 with no harness change, which is why the
@@ -85,10 +86,22 @@ Each candidate is scored independently against the shipped prompt. Candidates
 are never combined in v1.
 
 The command needs `--max-usd` (as `freecode night` needs a limit): an
-unbounded optimisation run must be a choice. After step 1 the measured
-baseline cost projects the worst case (every candidate reaching stage 2), and
-the run refuses to start stage 1 if that exceeds the budget, printing how
-many candidates would fit.
+unbounded optimisation run must be a choice.
+
+*Built differently from the first draft:* the budget is checked **before
+every stage**, not once up front. A search stage is projected at twice the
+measured baseline (both sides run the same trials); a held-out stage at the
+search stage's real spend scaled by case count. A stage the remaining budget
+cannot cover is not started, and the run stops there with what it has
+(refusing the whole run up front would waste the baseline and proposer spend
+already made). A candidate that passed search but could not afford held-out
+keeps `verdict: null` with a note saying so. A baseline or proposer whose
+cost is unknown (unpriced, or subscription auth) stops the run: a projection
+needs a real number.
+
+The baseline goes through `runTrial`, not `runSuite`: a subset run must never
+land in `eval_runs.jsonl`, where `baselineFor` would take it as the release
+gate's baseline.
 
 ## 4. Proposer
 
@@ -247,9 +260,13 @@ Infrastructure-failed cases make a stage inconclusive, never passed.
 
 ## 7. Recording
 
-- Every candidate that reaches stage 1 gets a ledger entry through
-  `recordExperiment`, with the proposer's hypothesis, plus
-  `"source": "improve"`, the run id, and the stage it reached.
+- Every candidate that reaches stage 1 gets one ledger entry per `eval ab`
+  report (per suite, per stage) through `recordExperiment`, with the
+  proposer's hypothesis, `"source": "improve"`, `improveRun` and
+  `improveStage`. Entries are written once the outcome is known, so the
+  verdict is set at once.
+- **Held-out reasons count cases, never name them** (`acceptance.ts`): notes
+  are shown to the next proposer through the ledger summary.
 - Failed in stage 1 or 2 → `verdict: "rejected"`, `note: "auto: <stage>,
   <criterion>"`. Losses are cheap to record and the most useful history.
 - Passed both → `verdict: null`. **Only a person sets `kept`**, after folding
@@ -272,7 +289,7 @@ usual one). A Haiku win that does not transfer is a Haiku tweak.
 | 0 ✅ | `eval/improve/split.ts` (§5), `freecode eval split` (`cli/commands/eval-split.ts`) | unit tests: deterministic, quarantine excluded, ≈⅓ held-out |
 | 1 ✅ | `eval/improve/evidence.ts` (case + session folds), `render.ts` (24K-char budget), `sessions.ts` (real-session ids) | unit tests on a fixture report and fixture rollout; size bound holds |
 | 2 ✅ | `eval/improve/propose.ts` + `checks.ts` (§4.2–4.4) | unit tests for every static check; one live proposer call on a recorded report |
-| 3 | `eval/improve/run.ts` + CLI: budget projection, stages, ledger, report | unit tests with a stub `runAb`; `ab.ts` untouched |
+| 3 ✅ | `eval/improve/run.ts` + CLI: budget projection, stages, ledger, report | unit tests with a stub `runAb`; `ab.ts` untouched |
 | 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10 |
 
 `eval/improve/` sits beside `ab-run.ts` and calls `runAb` directly; `eval ab`

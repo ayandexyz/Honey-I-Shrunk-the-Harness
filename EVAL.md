@@ -283,6 +283,37 @@ percentage value but used percentage points as multipliers, a coding error
 rather than memory loss. `long-late-correction` separately improved 0/3 → 3/3
 in `5d8a97e5-080e-4c98-be19-345271d88f68`.
 
+## 2b. Propose prompt changes — `freecode eval improve <suite..>`
+
+```bash
+pnpm eval improve trajectory coding --model anthropic/claude-haiku-5-5 \
+  --proposer anthropic/claude-opus-5-5 --candidates 4 --max-usd 15
+```
+
+Spec `docs/specs/2026-12-06-self-improving-harness.md`. Runs the shipped
+prompt on each suite's **search** split, shows a proposer model the failures
+(plus loop warnings and refusals from your own sessions), and scores each
+proposed system-prompt change with `eval ab`: first on the search split (must
+gain ≥2 passes, no case down by more than one trial, cost ≤+10%), then on the
+**held-out** split the proposer never saw (must not lose passes). Nothing
+ships: survivors land in `experiments.jsonl` with `"verdict": null` and their
+variant file in `evals/prompt-variants/auto/`; losers are recorded as
+`rejected` with an `auto:` note. Report: `~/.freecode/improve/<run>/report.md`.
+
+| Flag | Does what |
+| --- | --- |
+| `--model` | required; the model candidates are scored on |
+| `--proposer` | who writes candidates; default `current.provider/model` |
+| `--max-usd` | required; checked before every stage against measured spend |
+| `--candidates N` | at most N proposals (default 4) |
+| `--trials N` | per side per case (default 3; below 2 refused) |
+| `--since N` | days of real sessions to read (default 90) |
+
+`freecode eval split <suite..>` (free) prints the search / held-out split.
+The baseline run never writes `eval_runs.jsonl`, so it cannot move the gate's
+baseline. Before keeping a survivor, confirm it with an ordinary `eval ab` on
+your daily model.
+
 ## 3. Grow the suite — `freecode eval add <session-id>`
 
 ```bash

@@ -1,0 +1,72 @@
+// =============================================================================
+// `eval improve` → report.md. Pure.
+// Spec: docs/specs/2026-12-06-self-improving-harness.md §7
+//
+// Needs-you first, even when empty: a section that vanishes reads the same as
+// one a bug dropped (the night report's rule). Held-out results are totals;
+// the per-case tables are in the saved `eval ab` reports.
+// =============================================================================
+
+import type { StageVerdict } from "./acceptance.js";
+import type { ImproveResult } from "./run.js";
+import type { CandidateOutcome } from "./score.js";
+
+const usd = (n: number | undefined) => (n === undefined ? "unknown" : `$${n.toFixed(2)}`);
+
+function stageLine(name: string, v: StageVerdict | undefined): string {
+  if (!v) return `- ${name}: not run`;
+  const cost = `cost ${usd(v.baselineCostUsd)} → ${usd(v.candidateCostUsd)}`;
+  return `- ${name}: ${v.pass ? "pass" : "fail"}, ${v.reason} (passes ${v.baselinePassed} → ${v.candidatePassed}, ${cost})`;
+}
+
+function candidateBlock(o: CandidateOutcome): string {
+  const c = o.candidate;
+  return [
+    `### #${o.n} ${o.status}${o.reason ? ` — ${o.reason}` : ""}`,
+    "",
+    `- hypothesis: ${c.hypothesis}`,
+    `- kind: ${c.kind}${c.section ? ` (${c.section})` : ""}; evidence: ${c.evidence.join(", ")}`,
+    ...(o.variantPath ? [`- variant: \`${o.variantPath}\``] : []),
+    stageLine("search", o.search),
+    stageLine("held-out", o.heldOut),
+    `- spent: ${usd(o.spentUsd)}`,
+    "",
+    "```",
+    c.text.trim() || "(empty: retracts the section)",
+    "```",
+  ].join("\n");
+}
+
+export function renderReport(r: ImproveResult): string {
+  const o = r.options;
+  const survived = r.outcomes.filter((x) => x.status === "survived" || (x.status === "budget" && x.search?.pass));
+  const lines = [
+    `# eval improve ${o.runId}`,
+    "",
+    `${o.suites.join(", ")} on ${o.model}, ${o.trials} trials, budget ${usd(o.maxUsd)}, spent ${usd(r.spentUsd)}` +
+      ` (baseline ${usd(r.baselineCostUsd)}, proposer ${usd(r.proposerCostUsd)})`,
+    ...(r.stopped ? ["", `**Stopped:** ${r.stopped}`] : []),
+    "",
+    "## Needs you",
+    "",
+    ...(survived.length
+      ? survived.map(
+          (x) =>
+            `- #${x.n} ${x.status === "survived" ? "survived both stages" : "passed search, held-out not run"}: ` +
+            `confirm with \`eval ab\` on your daily model, then fold \`${x.variantPath}\` into system.md and mark its ledger entries kept.`,
+        )
+      : ["Nothing: no candidate survived."]),
+    "",
+    "## Split",
+    "",
+    ...r.splits.map(
+      (s) => `- ${s.suite}: ${s.search.length} search, ${s.heldOut.length} held-out, ${s.quarantined.length} quarantined`,
+    ),
+    "",
+    `## Candidates (${r.outcomes.length}; ${r.failing} failing search cases shown to the proposer)`,
+    "",
+    ...(r.proposeErrors.length ? ["Proposer output dropped:", ...r.proposeErrors.map((e) => `- ${e}`), ""] : []),
+    ...r.outcomes.map(candidateBlock),
+  ];
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`;
+}

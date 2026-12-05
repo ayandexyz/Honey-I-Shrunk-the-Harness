@@ -1,0 +1,130 @@
+// =============================================================================
+// `eval improve`: baseline → evidence → propose → check → score → record.
+// Spec: docs/specs/2026-12-06-self-improving-harness.md §3
+//
+// Every side effect is a `deps` call, so the whole loop runs in a test with
+// a stub `runAb`. Each candidate is scored on its own against the shipped
+// prompt; nothing is combined and nothing ships (§7: a person folds a winner
+// into system.md).
+// =============================================================================
+
+import type { RolloutEvent } from "../../rollout/types.js";
+import type { AbOptions, AbReport } from "../ab-run.js";
+import type { ExperimentExtra, ExperimentRecord } from "../experiments.js";
+import type { EvalCase } from "../types.js";
+import type { BaselineRun } from "./baseline.js";
+import type { Candidate } from "./candidate.js";
+import type { CaseText } from "./checks.js";
+import { caseEvidence, sessionSignals, type CaseEvidence } from "./evidence.js";
+import type { ProposeInput, ProposeResult } from "./propose.js";
+import { citableFrom, renderEvidence } from "./render.js";
+import { splitSuite, type SuiteSplit } from "./split.js";
+import { scoreCandidate, type CandidateOutcome } from "./score.js";
+
+export interface ImproveOptions {
+  suites: string[];
+  /** The scored model, `provider/model`. */
+  model: string;
+  candidates: number;
+  maxUsd: number;
+  trials: number;
+  sinceDays: number;
+  runId: string;
+  /** Absolute; variant files for candidates that reach stage 1. */
+  variantDir: string;
+  /** Absolute; evidence.md, proposer.txt, report.md. */
+  runDir: string;
+}
+
+export interface ImproveDeps {
+  loadCases(suite: string): EvalCase[];
+  quarantine(): Set<string>;
+  runBaseline(split: Array<{ suite: string; ids: string[] }>, trials: number, model: string): Promise<BaselineRun>;
+  realSessions(sinceDays: number): Array<{ id: string; events: RolloutEvent[] }>;
+  loadEvents(sessionId: string): RolloutEvent[] | null;
+  systemMd(): string;
+  ledger(): ExperimentRecord[];
+  priorVariants(): string[];
+  propose(input: Omit<ProposeInput, "complete">): Promise<ProposeResult>;
+  /** USD of the proposer call, undefined when unpriced. */
+  proposerCost(result: ProposeResult): number | undefined;
+  runAb(options: AbOptions): Promise<AbReport>;
+  saveAbReport(report: AbReport): string;
+  record(hypothesis: string, report: AbReport, reportPath: string, extra: ExperimentExtra): void;
+  writeFile(file: string, content: string): void;
+  log(line: string): void;
+}
+
+export interface ImproveResult {
+  options: ImproveOptions;
+  splits: SuiteSplit[];
+  baselineCostUsd?: number;
+  proposerCostUsd?: number;
+  /** Failing search cases the proposer was shown. */
+  failing: number;
+  proposeErrors: string[];
+  outcomes: CandidateOutcome[];
+  spentUsd: number;
+  /** Set when the run ended before scoring every candidate it could. */
+  stopped?: string;
+}
+
+export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<ImproveResult> {
+  const quarantine = deps.quarantine();
+  const cases = new Map(o.suites.map((s) => [s, deps.loadCases(s)]));
+  const splits = o.suites.map((s) => splitSuite(s, cases.get(s)!.map((c) => c.id), quarantine));
+  const result: ImproveResult = { options: o, splits, failing: 0, proposeErrors: [], outcomes: [], spentUsd: 0 };
+  const stop = (why: string) => ((result.stopped = why), deps.log(`stopped: ${why}`), result);
+
+  deps.log(`baseline: ${splits.map((s) => `${s.suite} ${s.search.length}`).join(", ")} search cases × ${o.trials}`);
+  const baseline = await deps.runBaseline(splits.map((s) => ({ suite: s.suite, ids: s.search })), o.trials, o.model);
+  result.baselineCostUsd = baseline.costUsd;
+  if (baseline.costUsd === undefined) return stop("baseline cost unknown (unpriced trials): cannot project spend");
+  result.spentUsd += baseline.costUsd;
+
+  const failing: CaseEvidence[] = [];
+  const passing: string[] = [];
+  for (const b of baseline.suites) {
+    for (const r of b.results) {
+      const ev = caseEvidence(b.suite, b.cases.find((c) => c.id === r.id)!, r, deps.loadEvents);
+      if (ev) failing.push(ev);
+      else passing.push(r.id);
+    }
+  }
+  result.failing = failing.length;
+  if (failing.length === 0) return stop("no search case failed: nothing to propose from");
+
+  const sessions = deps.realSessions(o.sinceDays);
+  const input = { failing, passing, signals: sessionSignals(sessions), sessionCount: sessions.length, sinceDays: o.sinceDays };
+  const evidenceMd = renderEvidence(input);
+  deps.writeFile(`${o.runDir}/evidence.md`, evidenceMd);
+
+  const systemMd = deps.systemMd();
+  const proposed = await deps.propose({ systemMd, evidenceMd, ledger: deps.ledger(), maxCandidates: o.candidates });
+  deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
+  result.proposeErrors = proposed.errors;
+  result.proposerCostUsd = deps.proposerCost(proposed);
+  if (result.proposerCostUsd === undefined) return stop("proposer cost unknown (unpriced model)");
+  result.spentUsd += result.proposerCostUsd;
+
+  const allCases: CaseText[] = [...cases.values()].flat().map((c) => ({
+    id: c.id,
+    texts: [c.prompt, ...(c.followUps ?? []), ...(c.sessions ?? []), ...(c.sessionFollowUps ?? []).flat()],
+    files: Object.keys(c.files ?? {}),
+  }));
+  const ctx = { cases: allCases, citable: citableFrom(input), systemMd, priorVariants: deps.priorVariants() };
+  const searchCount = splits.reduce((n, s) => n + s.search.length, 0);
+  const heldOutCount = splits.reduce((n, s) => n + s.heldOut.length, 0);
+  const projection = {
+    search: 2 * baseline.costUsd,
+    heldOutPerSearchUsd: heldOutCount / Math.max(1, searchCount),
+  };
+
+  for (const [i, candidate] of proposed.candidates.entries()) {
+    const outcome = await scoreCandidate(candidate as Candidate, i + 1, { o, deps, ctx, splits, projection, result });
+    result.outcomes.push(outcome);
+    deps.log(`#${i + 1} ${outcome.status}${outcome.reason ? `: ${outcome.reason}` : ""}`);
+    if (outcome.status === "budget") return stop(`budget: $${o.maxUsd} would be exceeded`);
+  }
+  return result;
+}

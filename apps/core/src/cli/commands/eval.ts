@@ -1,4 +1,5 @@
 import type { CommandModule } from "yargs";
+import { evalImproveCommand } from "./eval-improve.js";
 import { evalSplitCommand } from "./eval-split.js";
 
 // `freecode eval` — run an eval suite against the real agent loop.
@@ -555,7 +556,8 @@ export const evalCommand: CommandModule<object, EvalArgs> = {
       .command(evalAbCommand)
       .command(evalCalibrateCommand)
       .command(evalExperimentsCommand)
-      .command(evalSplitCommand),
+      .command(evalSplitCommand)
+      .command(evalImproveCommand),
   handler: async (argv) => {
     const { runSuite } = await import("../../eval/suite.js");
     const { loadQuarantine, proposeQuarantine } =
