@@ -1,7 +1,8 @@
 # Self-improving harness: the agent proposes prompt changes, evals decide
 
 > **Status:** Draft 2026-12-06. Phase 0 built 2026-12-06 (`eval/improve/split.ts`,
-> `freecode eval split`).
+> `freecode eval split`). Phase 1 built 2026-12-06 (`eval/improve/evidence.ts`,
+> `render.ts`, `sessions.ts`).
 > **Precursor (built):** `a829b8b8` — automatic memory extraction saved nothing
 > on Anthropic (retired default model). With it fixed, `memory-corrections` on
 > Haiku 5.5 went 11/15 → 15/15 with no harness change, which is why the
@@ -14,7 +15,7 @@
 > (`specs/2026-08-23-eval-harness.md`, `EVAL.md` §2), the prompt-variant hooks
 > `FREECODE_APPEND_SYSTEM_FILE` / `FREECODE_SYSTEM_FILE`
 > (`session/prompt.ts`, `evals/prompt-variants/README.md`), the rollout
-> pathology fold (`bench/harness-signals/pathology.ts`).
+> events `loop.warned` and `function.denied`.
 
 ## 0. Plain language
 
@@ -97,13 +98,31 @@ many candidates would fit.
    the trial's trace (tool calls with args, denied calls, loop warnings; the
    rollout carries no message bodies, so neither does this). Cases that pass
    3/3 are listed by id only, so the proposer knows what it must not break.
-2. **Real sessions.** `foldRuns` from `bench/harness-signals/pathology.ts`
-   over the last `--since` (default 14 days) of rollout logs: flag counts
-   (`long_dry`, `search_circles`, `stuck_error`, `reread_heavy`, …) and, per
-   flag, up to 3 example runs as the same kind of call/warning trace. Error
-   fingerprints, never raw output. Session text never leaves the machine
-   except to the proposer model call, and passes `memory/graph/secret-filter.ts`
-   first.
+2. **Real sessions.** Over the last `--since` days (default **90**, see
+   below), the user's own sessions' `loop.warned` (by reason) and
+   `function.denied` (by source) events: occurrences, sessions affected, and
+   per signal up to 3 examples of the ≤8 calls before its first occurrence.
+   Model errors are left out (§4.3: environment failures). Each call is one
+   line, `tool(primary arg)`, cut to 160 chars, the home dir written `~`, and
+   dropped whole when `memory/graph/secret-filter.ts` flags it. No message
+   bodies: the rollout log has none.
+
+   *Built differently from the first draft:* it does not use
+   `bench/harness-signals/pathology.ts`. That package sits outside the
+   workspace and imports core, never the reverse, so it can never change what
+   it measures; core reading bench would break that and would not ship in the
+   release binary. The loop's own warnings (signals A–E) are the in-core
+   equivalent.
+
+   *Which sessions are real:* eval trials are recorded like any session.
+   Sandboxed ones sit under a `tmp__…` project dir; unsandboxed trajectory
+   trials run in the repo and are excluded by id (every trial `sessionId` in
+   `eval_runs.jsonl` and `eval-ab/*.json`, 11,695 on 2026-12-06).
+
+   *Measured 2026-12-06:* 9 real sessions in the last 14 days, 170 with a
+   rollout log in 90 days; the only frequent signal is
+   `warn:no_progress`, 24× in 14 sessions. This source is thin today, so the
+   default window is 90 days, and eval failures carry the weight.
 3. **The ledger.** Every `kept` and `rejected` entry with its hypothesis and
    note. A rejected idea re-proposed is the most expensive way to learn
    nothing (`EVAL.md` §2 is why the ledger exists).
@@ -221,7 +240,7 @@ usual one). A Haiku win that does not transfer is a Haiku tweak.
 | Phase | What | Verify |
 |---|---|---|
 | 0 ✅ | `eval/improve/split.ts` (§5), `freecode eval split` (`cli/commands/eval-split.ts`) | unit tests: deterministic, quarantine excluded, ≈⅓ held-out |
-| 1 | `eval/improve/evidence.ts`: AbReport failures + pathology fold → bounded evidence; secret filter | unit tests on a fixture report and fixture rollout; size bound holds |
+| 1 ✅ | `eval/improve/evidence.ts` (case + session folds), `render.ts` (24K-char budget), `sessions.ts` (real-session ids) | unit tests on a fixture report and fixture rollout; size bound holds |
 | 2 | `eval/improve/propose.ts` + `checks.ts` (§4.2–4.4) | unit tests for every static check; one live proposer call on a recorded report |
 | 3 | `eval/improve/run.ts` + CLI: budget projection, stages, ledger, report | unit tests with a stub `runAb`; `ab.ts` untouched |
 | 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10 |
