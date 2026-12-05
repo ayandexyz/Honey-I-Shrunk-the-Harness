@@ -2,10 +2,10 @@
 // One candidate through `eval improve`: checks → search → held-out → ledger.
 // Spec: docs/specs/2026-12-06-self-improving-harness.md §4.4, §6, §7
 //
-// Budget is checked before each stage against a projection (search: twice
-// the baseline, both sides run the same trials; held-out: the search stage's
-// real spend scaled by case count), so a stage is never started that the
-// remaining budget cannot cover.
+// Budget is checked before each stage (`Budget.refuse`): trials are exact
+// (2 sides × cases × trials); dollars are projected (search: twice the
+// baseline; held-out: the search stage's real spend scaled by case count).
+// A stage the remaining budget cannot cover is never started.
 //
 // Ledger entries are written once the outcome is known, one per `eval ab`
 // report: rejected → "rejected" with an `auto:` note; survived (or stopped by
@@ -31,7 +31,9 @@ export interface CandidateOutcome {
   variantPath?: string;
   search?: StageVerdict;
   heldOut?: StageVerdict;
-  spentUsd: number;
+  /** Undefined once any of its spend was unpriced. */
+  spentUsd?: number;
+  trials: number;
 }
 
 export interface ScoreEnv {
@@ -39,13 +41,12 @@ export interface ScoreEnv {
   deps: ImproveDeps;
   ctx: CheckContext;
   splits: SuiteSplit[];
-  projection: { search: number; heldOutPerSearchUsd: number };
-  /** Its `spentUsd` is advanced as stages run. */
+  projection: { searchUsd?: number; searchTrials: number; heldOutTrials: number; heldOutPerSearch: number };
+  /** Its `budget` is charged as stages run. */
   result: ImproveResult;
 }
 
 const PROMPT_ENV = { FREECODE_APPEND_SYSTEM_FILE: undefined, FREECODE_SYSTEM_FILE: undefined };
-const usd = (n: number) => `$${n.toFixed(2)}`;
 
 function spentBy(reports: readonly AbReport[]): number | undefined {
   let total = 0;
@@ -58,14 +59,14 @@ function spentBy(reports: readonly AbReport[]): number | undefined {
 
 export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Promise<CandidateOutcome> {
   const { o, deps, result } = env;
-  const out: CandidateOutcome = { n, candidate: c, status: "dropped", spentUsd: 0 };
+  const out: CandidateOutcome = { n, candidate: c, status: "dropped", spentUsd: 0, trials: 0 };
   const check = checkCandidate(c, env.ctx);
   if (!check.ok) return { ...out, reason: check.reason };
 
-  const left = () => o.maxUsd - result.spentUsd;
-  if (env.projection.search > left()) {
-    return { ...out, status: "budget", reason: `search stage needs ~${usd(env.projection.search)}, ${usd(left())} left` };
-  }
+  const { budget } = result;
+  const p = env.projection;
+  const searchRefused = budget.refuse(p.searchTrials, p.searchUsd);
+  if (searchRefused) return { ...out, status: "budget", reason: `search stage ${searchRefused}` };
 
   out.variantPath = `${o.variantDir}/${o.runId}-${n}.md`;
   deps.writeFile(out.variantPath, buildVariant(c, env.ctx.systemMd));
@@ -73,7 +74,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
   const candidate: Variant = { model: o.model, env: { ...PROMPT_ENV, [variantEnv(c)]: out.variantPath } };
   const saved: Array<{ report: AbReport; path: string; stage: Stage }> = [];
 
-  const runStage = async (stage: Stage, estimate: number) => {
+  const runStage = async (stage: Stage, trials: number, estimate?: number) => {
     const reports: AbReport[] = [];
     for (const s of env.splits) {
       const only = stage === "search" ? s.search : s.heldOut;
@@ -82,14 +83,14 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
       reports.push(report);
       saved.push({ report, path: deps.saveAbReport(report), stage });
     }
-    // Unpriced spend is charged at the projection, so the budget never reads low.
-    const spent = spentBy(reports) ?? estimate;
-    out.spentUsd += spent;
-    result.spentUsd += spent;
+    const spent = spentBy(reports);
+    out.trials += trials;
+    out.spentUsd = out.spentUsd === undefined || spent === undefined ? undefined : out.spentUsd + spent;
+    budget.charge(trials, spent, estimate);
     return { verdict: judgeStage(stage, reports), spent };
   };
 
-  const search = await runStage("search", env.projection.search);
+  const search = await runStage("search", p.searchTrials, p.searchUsd);
   out.search = search.verdict;
   let note: string;
   if (!search.verdict.pass) {
@@ -97,13 +98,14 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
     out.reason = `search: ${search.verdict.reason}`;
     note = `auto: ${out.reason}`;
   } else {
-    const estimate = search.spent * env.projection.heldOutPerSearchUsd;
-    if (estimate > left()) {
+    const estimate = search.spent === undefined ? undefined : search.spent * p.heldOutPerSearch;
+    const heldOutRefused = budget.refuse(p.heldOutTrials, estimate);
+    if (heldOutRefused) {
       out.status = "budget";
-      out.reason = `passed search (${search.verdict.reason}); held-out needs ~${usd(estimate)}, ${usd(left())} left`;
+      out.reason = `passed search (${search.verdict.reason}); held-out ${heldOutRefused}`;
       note = `auto: ${out.reason}`;
     } else {
-      const heldOut = await runStage("heldOut", estimate);
+      const heldOut = await runStage("heldOut", p.heldOutTrials, estimate);
       out.heldOut = heldOut.verdict;
       out.status = heldOut.verdict.pass ? "survived" : "rejected";
       out.reason = heldOut.verdict.pass
@@ -115,7 +117,10 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
     }
   }
 
-  const verdict = out.status === "rejected" ? "rejected" : null;
+  // An inconclusive stage (trials lost to the provider, e.g. a spent
+  // subscription window) is not evidence against the change: leave it open.
+  const inconclusive = out.search?.inconclusive || out.heldOut?.inconclusive;
+  const verdict = out.status === "rejected" && !inconclusive ? "rejected" : null;
   for (const s of saved) {
     deps.record(c.hypothesis, s.report, s.path, {
       verdict,

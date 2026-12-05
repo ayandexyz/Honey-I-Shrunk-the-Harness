@@ -304,7 +304,8 @@ variant file in `evals/prompt-variants/auto/`; losers are recorded as
 | --- | --- |
 | `--model` | required; the model candidates are scored on |
 | `--proposer` | who writes candidates; default `current.provider/model` |
-| `--max-usd` | required; checked before every stage against measured spend |
+| `--max-usd` | spend limit, checked before every stage against measured spend; needs priced models |
+| `--max-trials` | trial limit, exact; the one to use on a subscription login (no prices). One of the two is required. On unpriced sides the +10% rule compares tokens |
 | `--candidates N` | at most N proposals (default 4) |
 | `--trials N` | per side per case (default 3; below 2 refused) |
 | `--since N` | days of real sessions to read (default 90) |

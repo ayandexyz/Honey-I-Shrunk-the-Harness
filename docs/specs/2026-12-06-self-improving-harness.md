@@ -95,9 +95,16 @@ search stage's real spend scaled by case count. A stage the remaining budget
 cannot cover is not started, and the run stops there with what it has
 (refusing the whole run up front would waste the baseline and proposer spend
 already made). A candidate that passed search but could not afford held-out
-keeps `verdict: null` with a note saying so. A baseline or proposer whose
-cost is unknown (unpriced, or subscription auth) stops the run: a projection
-needs a real number.
+keeps `verdict: null` with a note saying so.
+
+**Subscription logins (added 2026-12-06, before the first live run).** A
+Claude Pro/Max login has no per-call price, so `--max-usd` cannot be kept on
+one, and a baseline or proposer with unknown cost stops a `--max-usd` run.
+`--max-trials` is the other limit (one of the two is required; `budget.ts`):
+trials are exact to count before a stage starts (2 sides × cases × trials).
+The owner chose the subscription for the first run, knowing the ToS note in
+`2026-09-05-anthropic-oauth-provider.md` §0.1 about automated use of that
+login.
 
 The baseline goes through `runTrial`, not `runSuite`: a subset run must never
 land in `eval_runs.jsonl`, where `baselineFor` would take it as the release
@@ -244,8 +251,10 @@ generic is §11 Q5.
 - net passes ≥ +2 across the split (a delta of +1 on 3 trials is noise);
 - no case's raw pass count declines by more than 1, and no case goes from
   majority-pass to majority-fail;
-- comparable-pair cost ≤ +10%, and not unpriced (`EVAL.md`: unknown cost is
-  never compared).
+- comparable-pair cost ≤ +10%; when either side is unpriced (a
+  subscription login), comparable-pair **tokens** ≤ +10% instead. Unknown
+  cost is still never compared as dollars; the report says which basis was
+  used.
 
 **Stage 2 (held-out split), all of:**
 - held-out passes not lower than the shipped prompt's;
@@ -256,7 +265,10 @@ Stage 2 asks "did it hurt?", not "did it help?": most held-out cases already
 pass, so it cannot show much improvement. The improvement claim rests on
 stage 1; generalisation rests on stage 2 not regressing.
 
-Infrastructure-failed cases make a stage inconclusive, never passed.
+Infrastructure-failed cases make a stage inconclusive, never passed. An
+inconclusive candidate's ledger entries keep `verdict: null` (with the
+reason in the note), not `rejected`: trials lost to a spent subscription
+window are not evidence against the change.
 
 ## 7. Recording
 

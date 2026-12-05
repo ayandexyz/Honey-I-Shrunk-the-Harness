@@ -105,7 +105,7 @@ const winning = (heldOut: (id: string) => ReturnType<typeof abCase>) => (o: AbOp
     ),
   );
 
-test("stops before proposing when the baseline cost is unknown", async () => {
+test("with --max-usd, stops before proposing when the baseline cost is unknown", async () => {
   const h = harness({ baselineCost: undefined, candidates: [candidate("a")] });
   const r = await runImprove(opts(), h.deps);
   assert.match(r.stopped ?? "", /baseline cost unknown/);
@@ -202,4 +202,54 @@ test("evidence and the proposer's raw reply are written to the run dir", async (
   assert.match(h.files.get("/run/evidence.md") ?? "", new RegExp(`case:${SEARCH[0]}`));
   assert.doesNotMatch(h.files.get("/run/evidence.md") ?? "", new RegExp(`case:${HELD_OUT[0]}\\b`));
   assert.equal(h.files.get("/run/proposer.txt"), "{}");
+});
+
+test("on a subscription (unpriced), --max-trials bounds the run and tokens stand in for cost", async () => {
+  const unpricedWin = (o: AbOptions) =>
+    abReport(
+      o.suite,
+      o.only.map((id) =>
+        HELD_OUT.includes(id)
+          ? abCase(id, { passed: 3, unpriced: 3, tokens: 100 }, { passed: 3, unpriced: 3, tokens: 100 })
+          : abCase(id, { passed: SEARCH.indexOf(id) < 2 ? 0 : 3, unpriced: 3, tokens: 100 }, { passed: 3, unpriced: 3, tokens: 105 }),
+      ),
+    );
+  const h = harness({
+    baselineCost: undefined,
+    proposerCost: undefined,
+    candidates: [candidate("Read before editing."), candidate("Batch reads.")],
+    ab: unpricedWin,
+  });
+  const base = SEARCH.length * 3;
+  const one = 2 * SEARCH.length * 3 + 2 * HELD_OUT.length * 3;
+  const r = await runImprove(opts({ maxUsd: undefined, maxTrials: base + one }), h.deps);
+  assert.equal(r.outcomes[0].status, "survived", r.outcomes[0].reason);
+  assert.equal(r.outcomes[0].search?.costBasis, "tokens");
+  assert.equal(r.outcomes[0].spentUsd, undefined);
+  assert.equal(r.outcomes[1].status, "budget");
+  assert.match(r.outcomes[1].reason ?? "", /needs \d+ trials, 0 left/);
+  assert.equal(r.budget.trials, base + one);
+  assert.match(renderReport(r), /spent \d+ trials, cost unknown \(unpriced\)/);
+});
+
+test("--max-usd on an unpriced baseline stops and points at --max-trials", async () => {
+  const r = await runImprove(opts(), harness({ baselineCost: undefined, candidates: [candidate("a")] }).deps);
+  assert.match(r.stopped ?? "", /use --max-trials/);
+});
+
+test("a trial limit below the baseline refuses to start at all", async () => {
+  const h = harness({ candidates: [candidate("a")] });
+  const r = await runImprove(opts({ maxUsd: undefined, maxTrials: 5 }), h.deps);
+  assert.match(r.stopped ?? "", /budget: baseline needs \d+ trials, 5 left/);
+});
+
+test("a stage lost to infrastructure leaves the ledger verdict open", async () => {
+  const h = harness({
+    candidates: [candidate("Read before editing.")],
+    ab: (o) => abReport(o.suite, o.only.map((id) => abCase(id, { passed: 3 }, { passed: 1, ran: 1 }))),
+  });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "rejected");
+  assert.deepEqual(h.records.map((x) => x.extra.verdict), [null]);
+  assert.match(h.records[0].extra.note ?? "", /inconclusive/);
 });

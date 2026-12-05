@@ -13,6 +13,7 @@ import type { AbOptions, AbReport } from "../ab-run.js";
 import type { ExperimentExtra, ExperimentRecord } from "../experiments.js";
 import type { EvalCase } from "../types.js";
 import type { BaselineRun } from "./baseline.js";
+import { Budget } from "./budget.js";
 import type { Candidate } from "./candidate.js";
 import type { CaseText } from "./checks.js";
 import { caseEvidence, sessionSignals, type CaseEvidence } from "./evidence.js";
@@ -26,7 +27,9 @@ export interface ImproveOptions {
   /** The scored model, `provider/model`. */
   model: string;
   candidates: number;
-  maxUsd: number;
+  /** At least one of the two limits (`Budget`). */
+  maxUsd?: number;
+  maxTrials?: number;
   trials: number;
   sinceDays: number;
   runId: string;
@@ -64,7 +67,7 @@ export interface ImproveResult {
   failing: number;
   proposeErrors: string[];
   outcomes: CandidateOutcome[];
-  spentUsd: number;
+  budget: Budget;
   /** Set when the run ended before scoring every candidate it could. */
   stopped?: string;
 }
@@ -73,14 +76,23 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
   const quarantine = deps.quarantine();
   const cases = new Map(o.suites.map((s) => [s, deps.loadCases(s)]));
   const splits = o.suites.map((s) => splitSuite(s, cases.get(s)!.map((c) => c.id), quarantine));
-  const result: ImproveResult = { options: o, splits, failing: 0, proposeErrors: [], outcomes: [], spentUsd: 0 };
+  const budget = new Budget(o.maxUsd, o.maxTrials);
+  const result: ImproveResult = { options: o, splits, failing: 0, proposeErrors: [], outcomes: [], budget };
   const stop = (why: string) => ((result.stopped = why), deps.log(`stopped: ${why}`), result);
+
+  const searchCount = splits.reduce((n, s) => n + s.search.length, 0);
+  const heldOutCount = splits.reduce((n, s) => n + s.heldOut.length, 0);
+  const baselineTrials = searchCount * o.trials;
+  const refused = budget.refuse(baselineTrials, o.maxUsd === undefined ? undefined : 0);
+  if (refused) return stop(`budget: baseline ${refused}`);
 
   deps.log(`baseline: ${splits.map((s) => `${s.suite} ${s.search.length}`).join(", ")} search cases × ${o.trials}`);
   const baseline = await deps.runBaseline(splits.map((s) => ({ suite: s.suite, ids: s.search })), o.trials, o.model);
   result.baselineCostUsd = baseline.costUsd;
-  if (baseline.costUsd === undefined) return stop("baseline cost unknown (unpriced trials): cannot project spend");
-  result.spentUsd += baseline.costUsd;
+  budget.charge(baselineTrials, baseline.costUsd);
+  if (baseline.costUsd === undefined && o.maxUsd !== undefined) {
+    return stop("baseline cost unknown (unpriced trials): --max-usd cannot be kept; use --max-trials");
+  }
 
   const failing: CaseEvidence[] = [];
   const passing: string[] = [];
@@ -104,8 +116,10 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
   deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
   result.proposeErrors = proposed.errors;
   result.proposerCostUsd = deps.proposerCost(proposed);
-  if (result.proposerCostUsd === undefined) return stop("proposer cost unknown (unpriced model)");
-  result.spentUsd += result.proposerCostUsd;
+  budget.charge(0, result.proposerCostUsd);
+  if (result.proposerCostUsd === undefined && o.maxUsd !== undefined) {
+    return stop("proposer cost unknown (unpriced model): --max-usd cannot be kept");
+  }
 
   const allCases: CaseText[] = [...cases.values()].flat().map((c) => ({
     id: c.id,
@@ -113,18 +127,18 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
     files: Object.keys(c.files ?? {}),
   }));
   const ctx = { cases: allCases, citable: citableFrom(input), systemMd, priorVariants: deps.priorVariants() };
-  const searchCount = splits.reduce((n, s) => n + s.search.length, 0);
-  const heldOutCount = splits.reduce((n, s) => n + s.heldOut.length, 0);
   const projection = {
-    search: 2 * baseline.costUsd,
-    heldOutPerSearchUsd: heldOutCount / Math.max(1, searchCount),
+    searchUsd: baseline.costUsd === undefined ? undefined : 2 * baseline.costUsd,
+    searchTrials: 2 * baselineTrials,
+    heldOutTrials: 2 * heldOutCount * o.trials,
+    heldOutPerSearch: heldOutCount / Math.max(1, searchCount),
   };
 
   for (const [i, candidate] of proposed.candidates.entries()) {
     const outcome = await scoreCandidate(candidate as Candidate, i + 1, { o, deps, ctx, splits, projection, result });
     result.outcomes.push(outcome);
     deps.log(`#${i + 1} ${outcome.status}${outcome.reason ? `: ${outcome.reason}` : ""}`);
-    if (outcome.status === "budget") return stop(`budget: $${o.maxUsd} would be exceeded`);
+    if (outcome.status === "budget") return stop(`budget: ${outcome.reason}`);
   }
   return result;
 }

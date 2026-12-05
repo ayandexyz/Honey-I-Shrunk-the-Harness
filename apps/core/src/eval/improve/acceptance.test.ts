@@ -56,11 +56,18 @@ test("an infrastructure failure makes the stage inconclusive", () => {
   assert.match(v.reason, /inconclusive: infrastructure failures in trajectory\/a/);
 });
 
-test("cost: over +10% fails, unpriced fails", () => {
+test("cost: over +10% fails", () => {
   const over = verdict("search", [abCase("a", { passed: 0, cost: 1 }, { passed: 3, cost: 1.2 })]);
   assert.match(over.reason, /cost \+20%, over \+10%/);
-  const unpriced = verdict("search", [abCase("a", { passed: 0 }, { passed: 3, unpriced: 1 })]);
-  assert.match(unpriced.reason, /cost unknown/);
+  assert.equal(over.costBasis, "usd");
+});
+
+test("unpriced sides compare tokens instead", () => {
+  const ok = verdict("search", [abCase("a", { passed: 0, tokens: 100 }, { passed: 3, unpriced: 3, tokens: 105 })]);
+  assert.equal(ok.pass, true, ok.reason);
+  assert.equal(ok.costBasis, "tokens");
+  const over = verdict("search", [abCase("a", { passed: 0, tokens: 100 }, { passed: 3, unpriced: 3, tokens: 130 })]);
+  assert.match(over.reason, /tokens \+30%, over \+10%/);
 });
 
 test("cases from several suites are judged together", () => {

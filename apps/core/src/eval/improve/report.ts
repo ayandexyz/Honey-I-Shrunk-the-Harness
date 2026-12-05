@@ -15,7 +15,10 @@ const usd = (n: number | undefined) => (n === undefined ? "unknown" : `$${n.toFi
 
 function stageLine(name: string, v: StageVerdict | undefined): string {
   if (!v) return `- ${name}: not run`;
-  const cost = `cost ${usd(v.baselineCostUsd)} → ${usd(v.candidateCostUsd)}`;
+  const cost =
+    v.costBasis === "usd"
+      ? `cost ${usd(v.baselineCostUsd)} → ${usd(v.candidateCostUsd)}`
+      : `tokens ${v.baselineTokens} → ${v.candidateTokens}`;
   return `- ${name}: ${v.pass ? "pass" : "fail"}, ${v.reason} (passes ${v.baselinePassed} → ${v.candidatePassed}, ${cost})`;
 }
 
@@ -29,12 +32,22 @@ function candidateBlock(o: CandidateOutcome): string {
     ...(o.variantPath ? [`- variant: \`${o.variantPath}\``] : []),
     stageLine("search", o.search),
     stageLine("held-out", o.heldOut),
-    `- spent: ${usd(o.spentUsd)}`,
+    `- spent: ${o.trials} trials, ${usd(o.spentUsd)}`,
     "",
     "```",
     c.text.trim() || "(empty: retracts the section)",
     "```",
   ].join("\n");
+}
+
+function budgetLine(r: ImproveResult): string {
+  const b = r.budget;
+  const limits = [
+    ...(b.maxUsd !== undefined ? [`$${b.maxUsd}`] : []),
+    ...(b.maxTrials !== undefined ? [`${b.maxTrials} trials`] : []),
+  ].join(" and ");
+  const dollars = b.unpriced ? (b.maxUsd !== undefined ? `≥${usd(b.spentUsd)}` : "cost unknown (unpriced)") : usd(b.spentUsd);
+  return `budget ${limits}; spent ${b.trials} trials, ${dollars}`;
 }
 
 export function renderReport(r: ImproveResult): string {
@@ -43,7 +56,7 @@ export function renderReport(r: ImproveResult): string {
   const lines = [
     `# eval improve ${o.runId}`,
     "",
-    `${o.suites.join(", ")} on ${o.model}, ${o.trials} trials, budget ${usd(o.maxUsd)}, spent ${usd(r.spentUsd)}` +
+    `${o.suites.join(", ")} on ${o.model}, ${o.trials} trials per side; ${budgetLine(r)}` +
       ` (baseline ${usd(r.baselineCostUsd)}, proposer ${usd(r.proposerCostUsd)})`,
     ...(r.stopped ? ["", `**Stopped:** ${r.stopped}`] : []),
     "",

@@ -10,7 +10,8 @@ interface EvalImproveArgs {
   model: string;
   proposer?: string;
   candidates: number;
-  maxUsd: number;
+  maxUsd?: number;
+  maxTrials?: number;
   trials: number;
   since: number;
 }
@@ -35,9 +36,11 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
         describe: "provider/model that writes the candidates (default: current.provider/model in config)",
       })
       .option("candidates", { type: "number", default: 4 })
-      // Required, as `freecode night` requires a limit: an unbounded
-      // optimisation run must be a choice someone typed.
-      .option("maxUsd", { type: "number", demandOption: true, describe: "spend limit in USD" })
+      // One of the two is required, as `freecode night` requires a limit: an
+      // unbounded optimisation run must be a choice someone typed. Dollars
+      // need prices; a subscription login has none, so it is bounded by trials.
+      .option("maxUsd", { type: "number", describe: "spend limit in USD (needs priced models)" })
+      .option("maxTrials", { type: "number", describe: "limit on agent trials, for subscription logins" })
       .option("trials", { type: "number", default: 3 })
       .option("since", { type: "number", default: 90, describe: "days of real sessions to read" }),
   handler: async (argv) => {
@@ -53,7 +56,11 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
       const proposer =
         argv.proposer ?? (current?.provider && current.model ? `${current.provider}/${current.model}` : undefined);
       if (!proposer) throw new Error("no proposer: pass --proposer provider/model");
-      if (!(argv.maxUsd > 0)) throw new Error("--max-usd must be positive");
+      if (argv.maxUsd === undefined && argv.maxTrials === undefined) {
+        throw new Error("set a limit: --max-usd (priced models) or --max-trials (subscription logins)");
+      }
+      if (argv.maxUsd !== undefined && !(argv.maxUsd > 0)) throw new Error("--max-usd must be positive");
+      if (argv.maxTrials !== undefined && !(argv.maxTrials > 0)) throw new Error("--max-trials must be positive");
       if (argv.trials < 2) throw new Error("--trials below 2 makes every delta inconclusive");
 
       const stamp = new Date().toISOString().slice(0, 16).replace(":", "");
@@ -66,6 +73,7 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
           model: argv.model,
           candidates: argv.candidates,
           maxUsd: argv.maxUsd,
+          maxTrials: argv.maxTrials,
           trials: argv.trials,
           sinceDays: argv.since,
           runId,
