@@ -27,6 +27,19 @@ on `memory.auxiliary` (no message bodies), and notice once per process when
 extraction fails repeatedly. Also: extraction and the flush pass no `model`,
 so they track a hand-written default that rots (`catalogue.ts` OVERRIDES).
 
+### Eval runner unit tests write sessions into the real `~/.freecode` (found 2026-12-07)
+
+**Status:** real fix.
+
+`eval/runner-timeout.test.ts`, `runner-retention.test.ts` and
+`runner-answers.test.ts` run trials under fake providers (`timeout-fake`,
+`leakfake`, `retention-fake`, `answers-fake`) and their sessions land in the
+user's real session store: 312 of 1,447 sessions in a 60-day scan. `eval
+improve` read them as the user's own sessions until
+`improve/sessions.ts` started skipping providers ending in `fake`; any other
+reader of the store (`/resume`, memory, `bench:signals`) still sees them. Point
+the tests at a tmp `~/.freecode` instead.
+
 ### `eval ab` silently ignores unknown flags (found 2026-12-05)
 
 **Status:** real fix.
