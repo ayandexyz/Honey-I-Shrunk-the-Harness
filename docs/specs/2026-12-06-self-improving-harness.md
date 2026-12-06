@@ -320,7 +320,7 @@ usual one). A Haiku win that does not transfer is a Haiku tweak.
 | 1 ✅ | `eval/improve/evidence.ts` (case + session folds), `render.ts` (24K-char budget), `sessions.ts` (real-session ids) | unit tests on a fixture report and fixture rollout; size bound holds |
 | 2 ✅ | `eval/improve/propose.ts` + `checks.ts` (§4.2–4.4) | unit tests for every static check; one live proposer call on a recorded report |
 | 3 ✅ | `eval/improve/run.ts` + CLI: budget projection, stages, ledger, report | unit tests with a stub `runAb`; `ab.ts` untouched |
-| 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10. Run 1 (2026-12-06): no verdict, 2 candidates inconclusive on lost trials → M0 fixes in §6; rerun pending |
+| 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10. Run 1 (2026-12-06): no verdict, 2 candidates inconclusive on lost trials → M0 fixes in §6. Run 2 (2026-12-06, 571 trials): #1 won search 100 → 104 and lost held-out on a 2/3 → 1/3 flip; #2 inconclusive on one trial lost twice while already at 99 → 97 |
 
 `eval/improve/` sits beside `ab-run.ts` and calls `runAb` directly; `eval ab`
 itself does not change. Each file stays under ~150 lines.
