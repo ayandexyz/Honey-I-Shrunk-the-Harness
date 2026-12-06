@@ -1,6 +1,7 @@
 # Continual Harness — Self-Improving Harness State for FreeCode
 
-> **Status:** Design
+> **Status:** Superseded 2026-12-06 by `2026-12-06-self-improvement-roadmap.md` (its
+> ideas are track C there, behind the eval gate). Branch `feat/continual-harness` unmerged.
 > **Date:** 2026-08-08
 > **Prior art:** Prime Intellect's Prime Agent (`/refine`), Apache-2.0, TypeScript.
 > Local clone read for this spec: `~/Projects/githubProjects/agents/prime-agent`,

@@ -6,6 +6,19 @@ dead code live in `TODO.md`; recorded design decisions live in
 `docs/DECISIONS.md`. Things ship from here as minors after 1.0.
 
 
+## Self-improvement (added 2026-12-06)
+
+Plan of record: `docs/specs/2026-12-06-self-improvement-roadmap.md` (milestones,
+exit criteria, invariants). Prior art: `docs/specs/2026-12-06-self-improvement-prior-art.md`.
+
+- [ ] **M0** Land `eval improve` v1 — infra-trial retry, early stage stop, auth-aware cost label, sleep inhibitor.
+- [ ] **M1** Proposer reads transcripts (agent over a workdir), per-candidate manifest.
+- [ ] **M2** Harder, growing eval set from real-session failures; regression set.
+- [ ] **M3** Itemized prompt playbook, delta edits, per-bullet history.
+- [ ] **M4** Candidate archive, per-case frontier, staged evaluation.
+- [ ] **M5** Tool descriptions, skills/memory, loop settings as levers; adherence metrics.
+- [ ] **M6** Source-code self-edits inside `night`'s sandbox (entry criterion in the spec).
+
 ## Extensibility
 
 What a user can extend without editing FreeCode's source. Covered today: MCP servers,
