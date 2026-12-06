@@ -18,6 +18,7 @@ export default {
   ipc: "IPC protocol",
   runtime: "Effect runtime & DI",
   eval: "Eval harness",
+  "self-improvement": "Self-improvement",
   "cost-efficiency": "Cost efficiency",
   mcp: "MCP client",
   skills: "Skills system",

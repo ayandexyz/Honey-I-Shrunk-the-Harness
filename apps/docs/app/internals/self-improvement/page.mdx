@@ -1,0 +1,152 @@
+---
+title: "Self-improvement"
+description: "How FreeCode gets better at its own job — the eval-gated loop that proposes changes, tests them on cases it never saw, and leaves the final call to a person. Living page: roadmap, run log and references."
+---
+
+# Self-improvement
+
+> **Living page.** This is where the self-improvement work is explained and
+> tracked as it happens. The plan of record is
+> `docs/specs/2026-12-06-self-improvement-roadmap.md`; this page is its
+> plain-language front door. Last updated 2026-12-06.
+
+## The idea in one paragraph
+
+An agent's behaviour comes from two things: the **model** (fixed weights we
+can't change) and the **harness** — the system prompt, tool descriptions,
+skills, memory and loop settings FreeCode hands the model. A self-improving
+agent changes its own harness from evidence of where it failed. FreeCode does
+this with one rule: **a change is kept only if it measurably wins on cases it
+was not tuned on, and a person approves it.** Nothing ships because a model
+thought it was a good idea.
+
+## Why not just let the agent rewrite its own prompt?
+
+Because every system that tried it without a measurement learned the same
+lessons the hard way:
+
+- **Small test sets overfit.** A proposer that sees every failing case writes
+  one rule per case and "wins". FreeCode hides a third of the cases from the
+  proposer and checks them afterwards.
+- **Whole-text rewrites erode.** One published system watched an 18K-token
+  playbook collapse to 122 tokens in a single rewrite and score below the
+  starting point. FreeCode is moving to small, itemized edits.
+- **A rule the model never follows is dead weight.** Gains depend on whether
+  the model actually loads and obeys the change, so adherence gets measured too.
+- **The evaluator must be out of reach.** The loop can never edit its own
+  scorers, test checkers, the split or the budget.
+
+## How the loop works today
+
+`freecode eval improve` (v1, branch `feat/self-improving-harness`):
+
+```
+ 1. Baseline     run today's prompt on the visible ⅔ of the eval cases
+ 2. Evidence     collect failures + warnings folded from your real sessions
+ 3. Propose      a stronger model suggests small system-prompt changes
+ 4. Free checks  drop proposals that are too long, copy a test case,
+                 or rest on a single failure
+ 5. Visible A/B  each proposal vs today's prompt: ≥ +2 passes, no case
+                 flips from mostly-pass to mostly-fail, ≤ 10% more cost
+ 6. Hidden A/B   no worse on the ⅓ of cases the proposer never saw
+ 7. Record       losers → ledger as rejected; winners wait for you
+ 8. You decide   fold a winner into system.md, confirm on your daily model
+```
+
+```bash
+pnpm eval improve trajectory coding --model anthropic/claude-haiku-5-5 \
+  --proposer anthropic/claude-opus-5-5 --candidates 4 --max-trials 1100
+```
+
+Every decision lands in `evals/experiments.jsonl`, the same ledger used for the
+60 hand-run prompt experiments that came before. Commands and flags:
+`EVAL.md` §2b. How `eval ab` scores a pair: [Eval harness](/internals/eval).
+
+## What it can improve
+
+| Track | What changes | Status |
+| --- | --- | --- |
+| A. System prompt | `system.md` | v1 built |
+| B. Tool descriptions | per-tool description text | planned (M5) |
+| C. Skills + memory | skills, memory entries | memory extraction built; loop-driven planned (M5) |
+| D. Loop settings | `FREECODE_*` gates and thresholds | planned (M5) |
+| E. Source code | `apps/core` itself | last (M6), only inside `night`'s sandbox |
+
+The literature says the prompt is the *weakest* single lever and memory/tools
+are stronger — but the prompt is the cheapest and safest place to prove the
+measurement works first.
+
+## Roadmap
+
+| Milestone | What | Status |
+| --- | --- | --- |
+| **M0** | Finish v1: retry trials lost to connection drops, stop a stage early once it can't pass, auth-aware cost label, block sleep during a run | next |
+| **M1** | Proposer reads real transcripts as an agent (not a summary); each proposal predicts what it fixes and what it may break | planned |
+| **M2** | Harder, growing eval set harvested from real-session failures; a must-not-break regression set | planned |
+| **M3** | Prompt as itemized bullets, edited one at a time, with per-bullet history | planned |
+| **M4** | Archive of past proposals, per-case frontier, cheap staged evaluation | planned |
+| **M5** | Tool descriptions, skills/memory and loop settings as levers; adherence metrics | planned |
+| **M6** | Source-code self-edits inside `freecode night`'s sandbox | gated on M1–M5 track record |
+
+Exit criteria for each milestone are in the roadmap spec §5.
+
+## Run log
+
+| Date | Run | Result | What we learned |
+| --- | --- | --- | --- |
+| 2026-12-06 | Memory-extraction check (`memory-corrections`, Haiku 5.5) | 11/15 → 15/15 after fixing a retired default model (`a829b8b8`) | The earlier "continual harness" win was mostly this bug |
+| 2026-12-06 | First `eval improve` (Haiku 5.5 runner, Opus 5.5 proposer, 525 trials) | No verdict: 2 proposals, both inconclusive on 4 lost trials. Proposal 2 (rewrite of `## Autonomy`): 99 → 102 visible passes, −5% tokens | Lost trials decide everything without a retry; Haiku fails only 3/35 visible cases, so the proposer has little to learn from |
+
+## Invariants
+
+1. **Measure, then keep** — every kept change has a recorded A/B.
+2. **The evaluator is out of reach** — scorers, checkers, split, judge, model
+   and budget are never editable by the loop.
+3. **Held-out stays held out** — the proposer never sees hidden cases.
+4. **A person merges.**
+5. **Bounded spend** — `--max-usd` or `--max-trials` is required.
+6. **Session privacy** — evidence from your sessions stays on your machine.
+
+## Where things live
+
+| What | Where |
+| --- | --- |
+| Roadmap (plan of record) | `docs/specs/2026-12-06-self-improvement-roadmap.md` |
+| Prior-art notes | `docs/specs/2026-12-06-self-improvement-prior-art.md` |
+| v1 spec | `docs/specs/2026-12-06-self-improving-harness.md` |
+| v1 code | `apps/core/src/eval/improve/` |
+| Ledger | `evals/experiments.jsonl` |
+| Generated candidates | `evals/prompt-variants/auto/` |
+| Run reports | `~/.freecode/improve/<run-id>/report.md` |
+| Superseded design | `docs/specs/2026-08-08-continual-harness-design.md` |
+
+## References
+
+What we took from each, in one line. Details and numbers are in the prior-art
+notes.
+
+**Harness and prompt optimisation**
+
+- [Meta-Harness](https://arxiv.org/abs/2603.28052) (Lee et al., 2026) — the proposer reads raw traces from a filesystem; full traces beat summaries (median 50.0 vs 34.9). Code: [stanford-iris-lab/meta-harness](https://github.com/stanford-iris-lab/meta-harness). → M1
+- [AHE: Agentic Harness Engineering](https://arxiv.org/abs/2604.25850) (Lin et al., 2026) — seven editable component types, a per-edit manifest with predicted fixes and risks, read-only evaluator. → M1, M5
+- [Self-Harness](https://arxiv.org/abs/2606.09498) (Zhang et al., 2026) — held-in ≥ 0 and held-out ≥ 0 acceptance; the same rule as v1.
+- [Harness Updating Is Not Harness Benefit](https://arxiv.org/abs/2605.30621) (Lin et al., 2026) — an edit helps only if the model loads and follows it. → adherence metrics (M5)
+- [GEPA](https://arxiv.org/abs/2507.19457) (Agrawal et al., ICLR 2026) — reflective prompt evolution, per-case Pareto frontier, minibatch-then-full evaluation. Code: [gepa-ai/gepa](https://github.com/gepa-ai/gepa). → M4
+- [ACE: Agentic Context Engineering](https://arxiv.org/abs/2510.04618) (Zhang et al., ICLR 2026) — itemized playbook with helpful/harmful counters, delta updates merged by code. Code: [ace-agent/ace](https://github.com/ace-agent/ace). → M3
+- [auto-harness](https://github.com/neosigmaai/auto-harness) (neosigma, 2026) — test traces never on disk; newly-fixed tasks promoted into a regression suite. → M2
+
+**Self-modifying code agents**
+
+- [Darwin Gödel Machine](https://arxiv.org/abs/2505.22954) (Zhang et al., 2025) — archive of variants, staged evaluation 10 → 50 → 200; SWE-bench 20% → 50%. → M4, M6
+- [SICA: A Self-Improving Coding Agent](https://arxiv.org/abs/2504.15228) (Robeyns et al., 2025) — utility = score + cost + time, so wins can't be bought with tokens. → M6
+
+**Overview**
+
+- [Harness Engineering for Self-Improvement](https://lilianweng.github.io/posts/2026-07-04-harness/) (Lilian Weng, 2026) — survey of the whole field; start here.
+
+**Local clones read** (`~/Projects/githubProjects`)
+
+- Hermes (`agent/background_review.py`) — the proposer's never-write list (no "tool X is broken" rules, no environment rules).
+- Prime Agent (`/refine`) — self-review as a full agent turn; not taken (no measured gate).
+- jcode (`selfdev`) — edits and live-reloads its own source; deferred to M6.
+- superpowers (`writing-skills/references/CLAUDE_MD_TESTING.md`) — testing whether an instruction is actually followed under pressure. → M5
