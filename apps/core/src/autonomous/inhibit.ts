@@ -26,14 +26,14 @@ const NONE: Inhibitor = { kind: "none", release: () => {} };
  * Refusing to start a night because the machine might sleep would be worse
  * than a night that might get cut short.
  */
-export function inhibitSleep(enabled = true): Inhibitor {
+export function inhibitSleep(enabled = true, why = "overnight run"): Inhibitor {
   if (!enabled) return NONE;
 
   if (process.platform === "linux") {
     return spawnInhibitor("systemd-inhibit", [
       "--what=idle:sleep",
       "--who=freecode",
-      "--why=overnight run",
+      `--why=${why}`,
       "--mode=block",
       "sleep",
       "infinity",

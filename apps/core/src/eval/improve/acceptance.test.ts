@@ -77,3 +77,11 @@ test("cases from several suites are judged together", () => {
   ]);
   assert.equal(v.pass, true, v.reason);
 });
+
+test("lost trials, flips and big drops are final; a short net is not", () => {
+  const lost = verdict("search", [abCase("a", { passed: 3 }, { passed: 1, ran: 1 })]);
+  const flip = verdict("search", [abCase("a", { passed: 3 }, { passed: 1 })]);
+  const drop = verdict("search", [abCase("a", { passed: 2 }, { passed: 0 }), abCase("b", { passed: 0 }, { passed: 3 })]);
+  const short = verdict("search", [abCase("a", { passed: 1 }, { passed: 2 })]);
+  assert.deepEqual([lost.final, flip.final, drop.final, short.final], [true, true, true, undefined]);
+});

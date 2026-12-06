@@ -11,6 +11,7 @@ import {
   VARIABLE_ENV_KEYS,
   isInfrastructureFailure,
   comparablePairs,
+  withInfraRetry,
 } from "./ab.js";
 
 test("parses a model and env assignments", () => {
@@ -187,4 +188,27 @@ test("provider errors make a comparison inconclusive and exclude both halves fro
   assert.equal(isInfrastructureFailure({ reason: "model call hung" }), true);
   assert.equal(isInfrastructureFailure({ reason: "called forbidden read" }), false);
   assert.equal(isInfrastructureFailure({ reason: "unexpected", infra: true }), true);
+});
+
+test("withInfraRetry re-runs a trial lost to infrastructure, then stops at the limit", async () => {
+  const lost = { reason: "run failed: ECONNRESET", infra: true as const };
+  const ok = { reason: "ok" };
+  let calls = 0;
+  let waits = 0;
+  const wait = async () => void waits++;
+  const once = await withInfraRetry(async () => (calls++ === 0 ? lost : ok), 1, wait);
+  assert.deepEqual([once.trial, once.retried, waits], [ok, 1, 1]);
+
+  calls = 0;
+  const always = await withInfraRetry(async () => (calls++, lost), 1, wait);
+  assert.deepEqual([always.trial, always.retried, calls], [lost, 1, 2], "gives up after one retry");
+});
+
+test("withInfraRetry never re-runs a wrong answer, or anything with retries 0", async () => {
+  let calls = 0;
+  const wrong = await withInfraRetry(async () => (calls++, { reason: "wrong tool" }), 3, async () => {});
+  assert.deepEqual([wrong.retried, calls], [0, 1]);
+  calls = 0;
+  const off = await withInfraRetry(async () => (calls++, { reason: "model call hung" }), 0, async () => {});
+  assert.deepEqual([off.retried, calls], [0, 1]);
 });

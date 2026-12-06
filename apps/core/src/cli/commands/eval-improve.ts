@@ -13,6 +13,8 @@ interface EvalImproveArgs {
   maxUsd?: number;
   maxTrials?: number;
   trials: number;
+  retryInfra: number;
+  inhibit: boolean;
   since: number;
 }
 
@@ -42,6 +44,13 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
       .option("maxUsd", { type: "number", describe: "spend limit in USD (needs priced models)" })
       .option("maxTrials", { type: "number", describe: "limit on agent trials, for subscription logins" })
       .option("trials", { type: "number", default: 3 })
+      .option("retryInfra", {
+        type: "number",
+        default: 1,
+        describe: "re-runs of a trial lost to infrastructure (each counts against the budget)",
+      })
+      // A run takes hours; a suspended laptop froze run 1 for 12 of them.
+      .option("inhibit", { type: "boolean", default: true, describe: "keep the machine awake (--no-inhibit)" })
       .option("since", { type: "number", default: 90, describe: "days of real sessions to read" }),
   handler: async (argv) => {
     const { runImprove } = await import("../../eval/improve/run.js");
@@ -49,8 +58,10 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
     const { renderReport } = await import("../../eval/improve/report.js");
     const { evalsDir } = await import("../../eval/dataset.js");
     const { readConfig } = await import("../../providers/config.js");
+    const { inhibitSleep } = await import("../../autonomous/inhibit.js");
     const path = await import("path");
 
+    const inhibitor = inhibitSleep(argv.inhibit, "eval improve");
     try {
       const current = readConfig().current;
       const proposer =
@@ -62,6 +73,7 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
       if (argv.maxUsd !== undefined && !(argv.maxUsd > 0)) throw new Error("--max-usd must be positive");
       if (argv.maxTrials !== undefined && !(argv.maxTrials > 0)) throw new Error("--max-trials must be positive");
       if (argv.trials < 2) throw new Error("--trials below 2 makes every delta inconclusive");
+      if (!(argv.retryInfra >= 0)) throw new Error("--retry-infra must be 0 or more");
 
       const stamp = new Date().toISOString().slice(0, 16).replace(":", "");
       const runId = `${stamp}-${Math.random().toString(16).slice(2, 6)}`;
@@ -75,6 +87,7 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
           maxUsd: argv.maxUsd,
           maxTrials: argv.maxTrials,
           trials: argv.trials,
+          retryInfra: argv.retryInfra,
           sinceDays: argv.since,
           runId,
           variantDir: path.join(evalsDir(), "prompt-variants", "auto"),
@@ -88,7 +101,9 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
       console.log(`${dim}report: ${path.join(runDir, "report.md")}${reset}`);
     } catch (err) {
       console.error(`${red}${(err as Error).message}${reset}`);
+      inhibitor.release();
       process.exit(1);
     }
+    inhibitor.release();
   },
 };

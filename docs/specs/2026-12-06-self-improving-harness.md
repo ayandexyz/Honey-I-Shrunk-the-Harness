@@ -270,6 +270,24 @@ inconclusive candidate's ledger entries keep `verdict: null` (with the
 reason in the note), not `rejected`: trials lost to a spent subscription
 window are not evidence against the change.
 
+**M0 (2026-12-06, after run 1).** Run 1 lost 4 of 264 trajectory trials to
+reset connections, which left both candidates inconclusive. So:
+
+- A trial lost to infrastructure is re-run once after 15s (`--retry-infra`,
+  default 1; `withInfraRetry` in `eval/ab.ts`, also behind the baseline). A
+  wrong answer is never retried. Only a trial lost twice makes a stage
+  inconclusive. Retries count against `--max-trials` and can overshoot it by
+  at most their own number: the stage projection assumes none.
+- A stage runs suite by suite and stops at the first verdict more cases
+  cannot undo (`StageVerdict.final`: a lost trial, a majority flip, a case
+  down by more than one). Run 1's proposal 1 spent 78 coding trials after
+  trajectory had already decided it. Net passes and cost are never final.
+- The budget is charged what a stage actually ran, not its projection.
+- The proposer's cost respects its auth mode: a subscription call is
+  unpriced, not billed at API rates (run 1 reported "proposer $0.11").
+- `eval improve` holds a sleep inhibitor for the run (`--no-inhibit` to
+  skip), as `freecode night` does: run 1 sat suspended for 12 hours.
+
 ## 7. Recording
 
 - Every candidate that reaches stage 1 gets one ledger entry per `eval ab`
@@ -302,7 +320,7 @@ usual one). A Haiku win that does not transfer is a Haiku tweak.
 | 1 ✅ | `eval/improve/evidence.ts` (case + session folds), `render.ts` (24K-char budget), `sessions.ts` (real-session ids) | unit tests on a fixture report and fixture rollout; size bound holds |
 | 2 ✅ | `eval/improve/propose.ts` + `checks.ts` (§4.2–4.4) | unit tests for every static check; one live proposer call on a recorded report |
 | 3 ✅ | `eval/improve/run.ts` + CLI: budget projection, stages, ledger, report | unit tests with a stub `runAb`; `ab.ts` untouched |
-| 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10 |
+| 4 | First live run, Haiku 5.5, trajectory + coding, 4 candidates | report reviewed by a person; see §10. Run 1 (2026-12-06): no verdict, 2 candidates inconclusive on lost trials → M0 fixes in §6; rerun pending |
 
 `eval/improve/` sits beside `ab-run.ts` and calls `runAb` directly; `eval ab`
 itself does not change. Each file stays under ~150 lines.

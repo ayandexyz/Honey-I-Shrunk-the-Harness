@@ -31,6 +31,8 @@ export interface ImproveOptions {
   maxUsd?: number;
   maxTrials?: number;
   trials: number;
+  /** Re-runs of a trial lost to infrastructure (`withInfraRetry`); each counts against the budget. */
+  retryInfra: number;
   sinceDays: number;
   runId: string;
   /** Absolute; variant files for candidates that reach stage 1. */
@@ -42,7 +44,12 @@ export interface ImproveOptions {
 export interface ImproveDeps {
   loadCases(suite: string): EvalCase[];
   quarantine(): Set<string>;
-  runBaseline(split: Array<{ suite: string; ids: string[] }>, trials: number, model: string): Promise<BaselineRun>;
+  runBaseline(
+    split: Array<{ suite: string; ids: string[] }>,
+    trials: number,
+    model: string,
+    retryInfra: number,
+  ): Promise<BaselineRun>;
   realSessions(sinceDays: number): Array<{ id: string; events: RolloutEvent[] }>;
   loadEvents(sessionId: string): RolloutEvent[] | null;
   systemMd(): string;
@@ -87,9 +94,14 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
   if (refused) return stop(`budget: baseline ${refused}`);
 
   deps.log(`baseline: ${splits.map((s) => `${s.suite} ${s.search.length}`).join(", ")} search cases × ${o.trials}`);
-  const baseline = await deps.runBaseline(splits.map((s) => ({ suite: s.suite, ids: s.search })), o.trials, o.model);
+  const baseline = await deps.runBaseline(
+    splits.map((s) => ({ suite: s.suite, ids: s.search })),
+    o.trials,
+    o.model,
+    o.retryInfra,
+  );
   result.baselineCostUsd = baseline.costUsd;
-  budget.charge(baselineTrials, baseline.costUsd);
+  budget.charge(baselineTrials + baseline.retried, baseline.costUsd);
   if (baseline.costUsd === undefined && o.maxUsd !== undefined) {
     return stop("baseline cost unknown (unpriced trials): --max-usd cannot be kept; use --max-trials");
   }

@@ -16,6 +16,7 @@ import {
 import {
   AbError,
   classify,
+  withInfraRetry,
   comparablePairs,
   redactVariant,
   tallyOf,
@@ -33,7 +34,16 @@ export interface AbOptions {
   trials: number;
   /** Case ids to run. Empty = the whole suite. */
   only: string[];
+  /**
+   * Re-run a trial that died on infrastructure, up to this many times
+   * (`withInfraRetry`). 0 (the `eval ab` default) keeps every loss visible.
+   */
+  retryInfra?: number;
 }
+
+/** Pause before an infrastructure retry: long enough for a reset connection to clear. */
+const INFRA_RETRY_WAIT_MS = 15_000;
+export const waitBeforeRetry = () => new Promise<void>((r) => setTimeout(r, INFRA_RETRY_WAIT_MS));
 
 export interface AbCaseResult {
   id: string;
@@ -50,6 +60,8 @@ export interface AbCaseResult {
   /** First failure reason seen on each side, for the "why" column. */
   baselineReason?: string;
   candidateReason?: string;
+  /** Trials re-run after an infrastructure death, both sides together. */
+  retried?: number;
 }
 
 export interface AbReport {
@@ -138,18 +150,24 @@ export async function runAb(
         baseline: [],
         candidate: [],
       };
+      let retried = 0;
       for (let i = 0; i < options.trials; i++) {
         // Alternate, so neither side is always the one paying for a cold cache.
         for (const side of trialOrder(i)) {
           const variant = side === "baseline" ? options.baseline : options.candidate;
-          const trial = await withEnv(variant.env, () =>
-            runTrial(kase, configs[side]),
+          const attempt = await withInfraRetry(
+            () => withEnv(variant.env, () => runTrial(kase, configs[side])),
+            options.retryInfra ?? 0,
+            waitBeforeRetry,
           );
+          const trial = attempt.trial;
+          retried += attempt.retried;
           tally[side].push(trial);
           for (const m of trial.echoedModels ?? []) served[side].add(m);
         }
       }
       const result = summariseCase(kase, tally, options.trials);
+      if (retried > 0) result.retried = retried;
       const resolved = (side: "baseline" | "candidate") => {
         const config = kase.model
           ? configFor(configs[side], { model: kase.model, env: {} })

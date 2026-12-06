@@ -51,6 +51,7 @@ function harness(over: {
     loadCases: () => CASES,
     quarantine: () => new Set(),
     runBaseline: async (split) => ({
+      retried: 0,
       costUsd: "baselineCost" in over ? over.baselineCost : 1,
       suites: split.map(({ suite, ids }) => ({
         suite,
@@ -87,6 +88,7 @@ const opts = (over: Partial<ImproveOptions> = {}): ImproveOptions => ({
   candidates: 4,
   maxUsd: 20,
   trials: 3,
+  retryInfra: 1,
   sinceDays: 90,
   runId: "run1",
   variantDir: "/variants",
@@ -252,4 +254,29 @@ test("a stage lost to infrastructure leaves the ledger verdict open", async () =
   assert.equal(r.outcomes[0].status, "rejected");
   assert.deepEqual(h.records.map((x) => x.extra.verdict), [null]);
   assert.match(h.records[0].extra.note ?? "", /inconclusive/);
+});
+
+test("a stage stops at the first suite that decides it, and charges only what ran", async () => {
+  // trajectory flips a case → final; coding is never run for that candidate.
+  const h = harness({
+    candidates: [candidate("Read before editing.")],
+    ab: (o) =>
+      abReport(o.suite, o.only.map((id, i) => abCase(id, { passed: 3 }, { passed: o.suite === "trajectory" && i === 2 ? 0 : 3 }))),
+  });
+  const r = await runImprove(opts({ suites: ["trajectory", "coding"], maxUsd: undefined, maxTrials: 10_000 }), h.deps);
+  assert.equal(r.outcomes[0].status, "rejected");
+  assert.deepEqual(h.abCalls.map((c) => c.suite), ["trajectory"]);
+  assert.match(r.outcomes[0].reason ?? "", /majority pass → fail: .*; stopped early, not run: coding/);
+  const trajectorySearch = r.splits[0].search.length;
+  assert.equal(r.outcomes[0].trials, 2 * 3 * trajectorySearch);
+  assert.equal(h.abCalls[0].retryInfra, 1, "retries reach eval ab");
+});
+
+test("retried trials count against the trial budget", async () => {
+  const h = harness({
+    candidates: [candidate("Read before editing.")],
+    ab: (o) => abReport(o.suite, o.only.map((id, i) => ({ ...abCase(id, { passed: 3 }, { passed: 3 }), ...(i === 0 ? { retried: 2 } : {}) }))),
+  });
+  const r = await runImprove(opts({ maxUsd: undefined, maxTrials: 10_000 }), h.deps);
+  assert.equal(r.outcomes[0].trials, 2 * 3 * SEARCH.length + 2);
 });

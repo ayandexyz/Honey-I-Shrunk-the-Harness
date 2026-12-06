@@ -11,7 +11,7 @@ dead code live in `TODO.md`; recorded design decisions live in
 Plan of record: `docs/specs/2026-12-06-self-improvement-roadmap.md` (milestones,
 exit criteria, invariants). Prior art: `docs/specs/2026-12-06-self-improvement-prior-art.md`.
 
-- [ ] **M0** Land `eval improve` v1 — infra-trial retry, early stage stop, auth-aware cost label, sleep inhibitor.
+- [ ] **M0** Land `eval improve` v1 — infra-trial retry, early stage stop, auth-aware cost label, sleep inhibitor. *Code built 2026-12-06; rerun pending.*
 - [ ] **M1** Proposer reads transcripts (agent over a workdir), per-candidate manifest.
 - [ ] **M2** Harder, growing eval set from real-session failures; regression set.
 - [ ] **M3** Itemized prompt playbook, delta edits, per-bullet history.

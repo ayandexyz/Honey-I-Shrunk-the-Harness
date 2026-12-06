@@ -8,6 +8,8 @@
 // and its cost is what the budget projection is built on.
 // =============================================================================
 
+import { withInfraRetry } from "../ab.js";
+import { waitBeforeRetry } from "../ab-run.js";
 import { loadSuite } from "../dataset.js";
 import { initRunner, runTrial, shutdownRunner } from "../runner.js";
 import type { CaseResult, EvalCase, TrialResult } from "../types.js";
@@ -22,17 +24,21 @@ export interface BaselineRun {
   suites: BaselineSuite[];
   /** Undefined when any trial was unpriced: a projection needs a real number. */
   costUsd?: number;
+  /** Trials re-run after an infrastructure death. */
+  retried: number;
 }
 
 export async function runBaseline(
   split: ReadonlyArray<{ suite: string; ids: readonly string[] }>,
   trials: number,
   model: string,
+  retryInfra: number,
   onTrial?: (suite: string, id: string, t: TrialResult) => void,
 ): Promise<BaselineRun> {
   const config = await initRunner(model);
   const suites: BaselineSuite[] = [];
   let cost: number | undefined = 0;
+  let retried = 0;
   try {
     for (const { suite, ids } of split) {
       const wanted = new Set(ids);
@@ -41,7 +47,9 @@ export async function runBaseline(
       for (const kase of cases) {
         const runs: TrialResult[] = [];
         for (let i = 0; i < trials; i++) {
-          const t = await runTrial(kase, config);
+          const attempt = await withInfraRetry(() => runTrial(kase, config), retryInfra, waitBeforeRetry);
+          const t = attempt.trial;
+          retried += attempt.retried;
           runs.push(t);
           onTrial?.(suite, kase.id, t);
           cost = cost === undefined || t.costUsd === undefined || t.costPartial ? undefined : cost + t.costUsd;
@@ -60,5 +68,5 @@ export async function runBaseline(
   } finally {
     await shutdownRunner();
   }
-  return { suites, costUsd: cost };
+  return { suites, costUsd: cost, retried };
 }

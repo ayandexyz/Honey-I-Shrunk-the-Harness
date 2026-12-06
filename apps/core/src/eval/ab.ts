@@ -321,3 +321,24 @@ export function classify(
 
 /** Verdicts that say something happened, in the order a reader cares about. */
 export const NOTABLE: Delta[] = ["regressed", "improved", "inconclusive"];
+
+/**
+ * Run a trial; if it died on infrastructure (a reset connection, a hung
+ * call), wait and run it again, at most `retries` times. A model's wrong
+ * answer is never retried — only a trial that said nothing about the change.
+ * Returns the last attempt and how many retries it took.
+ */
+export async function withInfraRetry<T extends Pick<TrialResult, "reason" | "infra">>(
+  run: () => Promise<T>,
+  retries: number,
+  wait: () => Promise<void>,
+): Promise<{ trial: T; retried: number }> {
+  let trial = await run();
+  let retried = 0;
+  while (retried < retries && isInfrastructureFailure(trial)) {
+    await wait();
+    trial = await run();
+    retried++;
+  }
+  return { trial, retried };
+}

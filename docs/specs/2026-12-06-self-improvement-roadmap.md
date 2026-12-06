@@ -74,6 +74,8 @@ not when the code is written.
 
 ### M0 — Land v1 (branch `feat/self-improving-harness`)
 
+**Built 2026-12-06** (v1 spec §6 "M0"); exit criterion (the rerun) pending.
+
 - Retry a trial lost to infrastructure once before a stage is inconclusive.
 - Stop a stage as soon as it can no longer pass.
 - Cost label respects auth mode (subscription calls are unpriced, not $0.11).

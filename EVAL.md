@@ -308,7 +308,13 @@ variant file in `evals/prompt-variants/auto/`; losers are recorded as
 | `--max-trials` | trial limit, exact; the one to use on a subscription login (no prices). One of the two is required. On unpriced sides the +10% rule compares tokens |
 | `--candidates N` | at most N proposals (default 4) |
 | `--trials N` | per side per case (default 3; below 2 refused) |
+| `--retry-infra N` | re-runs of a trial lost to infrastructure, after 15s (default 1; counts against the budget). A wrong answer is never retried |
+| `--no-inhibit` | don't block sleep during the run (blocked by default) |
 | `--since N` | days of real sessions to read (default 90) |
+
+A stage runs suite by suite in the order given and stops at the first
+verdict more cases cannot undo (lost trial, majority flip, a case down by more
+than one), so list the cheaper suite first.
 
 `freecode eval split <suite..>` (free) prints the search / held-out split.
 The baseline run never writes `eval_runs.jsonl`, so it cannot move the gate's

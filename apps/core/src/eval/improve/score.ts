@@ -5,7 +5,12 @@
 // Budget is checked before each stage (`Budget.refuse`): trials are exact
 // (2 sides × cases × trials); dollars are projected (search: twice the
 // baseline; held-out: the search stage's real spend scaled by case count).
-// A stage the remaining budget cannot cover is never started.
+// A stage the remaining budget cannot cover is never started. What a stage
+// actually ran is charged: fewer when it stops early, more by its retries.
+//
+// A stage runs suite by suite and stops at the first verdict more cases
+// cannot undo (`StageVerdict.final`), so a candidate already lost on
+// trajectory does not pay for coding.
 //
 // Ledger entries are written once the outcome is known, one per `eval ab`
 // report: rejected → "rejected" with an `auto:` note; survived (or stopped by
@@ -48,6 +53,11 @@ export interface ScoreEnv {
 
 const PROMPT_ENV = { FREECODE_APPEND_SYSTEM_FILE: undefined, FREECODE_SYSTEM_FILE: undefined };
 
+/** Trials a report actually ran: both sides of every case, plus retries. */
+function trialsIn(r: AbReport): number {
+  return r.cases.reduce((n, c) => n + 2 * r.trials + (c.retried ?? 0), 0);
+}
+
 function spentBy(reports: readonly AbReport[]): number | undefined {
   let total = 0;
   for (const c of reports.flatMap((r) => r.cases)) {
@@ -74,23 +84,32 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
   const candidate: Variant = { model: o.model, env: { ...PROMPT_ENV, [variantEnv(c)]: out.variantPath } };
   const saved: Array<{ report: AbReport; path: string; stage: Stage }> = [];
 
-  const runStage = async (stage: Stage, trials: number, estimate?: number) => {
+  const runStage = async (stage: Stage, estimate?: number) => {
     const reports: AbReport[] = [];
-    for (const s of env.splits) {
+    const todo = env.splits.filter((s) => (stage === "search" ? s.search : s.heldOut).length > 0);
+    let verdict: StageVerdict | undefined;
+    for (const [i, s] of todo.entries()) {
       const only = stage === "search" ? s.search : s.heldOut;
-      if (only.length === 0) continue;
-      const report = await deps.runAb({ suite: s.suite, baseline, candidate, trials: o.trials, only });
+      const report = await deps.runAb({ suite: s.suite, baseline, candidate, trials: o.trials, only, retryInfra: o.retryInfra });
       reports.push(report);
       saved.push({ report, path: deps.saveAbReport(report), stage });
+      verdict = judgeStage(stage, reports);
+      const skipped = todo.slice(i + 1).map((x) => x.suite);
+      if (!verdict.pass && verdict.final && skipped.length) {
+        verdict = { ...verdict, reason: `${verdict.reason}; stopped early, not run: ${skipped.join(", ")}` };
+        deps.log(`#${n} ${stage}: ${verdict.reason}`);
+        break;
+      }
     }
     const spent = spentBy(reports);
+    const trials = reports.reduce((t, r) => t + trialsIn(r), 0);
     out.trials += trials;
     out.spentUsd = out.spentUsd === undefined || spent === undefined ? undefined : out.spentUsd + spent;
     budget.charge(trials, spent, estimate);
-    return { verdict: judgeStage(stage, reports), spent };
+    return { verdict: verdict ?? judgeStage(stage, reports), spent };
   };
 
-  const search = await runStage("search", p.searchTrials, p.searchUsd);
+  const search = await runStage("search", p.searchUsd);
   out.search = search.verdict;
   let note: string;
   if (!search.verdict.pass) {
@@ -105,7 +124,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
       out.reason = `passed search (${search.verdict.reason}); held-out ${heldOutRefused}`;
       note = `auto: ${out.reason}`;
     } else {
-      const heldOut = await runStage("heldOut", p.heldOutTrials, estimate);
+      const heldOut = await runStage("heldOut", estimate);
       out.heldOut = heldOut.verdict;
       out.status = heldOut.verdict.pass ? "survived" : "rejected";
       out.reason = heldOut.verdict.pass

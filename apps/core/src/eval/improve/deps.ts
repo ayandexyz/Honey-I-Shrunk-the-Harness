@@ -6,6 +6,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { subscriptionAuth } from "../../providers/config.js";
 import { initProviders } from "../../providers/index.js";
 import { priceUsd } from "../../providers/pricing.js";
 import { loadSessionEvents } from "../../rollout/history.js";
@@ -65,14 +66,21 @@ export function defaultDeps(proposer: string): ImproveDeps {
       await initProviders();
       return propose({ ...input, complete: providerComplete(p.provider, p.model) });
     },
+    // A call through a subscription login has no price (`priceUsd` returns
+    // undefined for "oauth"); without the auth mode it was priced at API rates.
     proposerCost: (r) =>
       r.usage
-        ? priceUsd(p.provider, p.model, {
-            inputTokens: r.usage.inputTokens,
-            outputTokens: r.usage.outputTokens,
-            cacheReadTokens: r.usage.cacheReadInputTokens,
-            cacheWriteTokens: r.usage.cacheWriteInputTokens,
-          })
+        ? priceUsd(
+            p.provider,
+            p.model,
+            {
+              inputTokens: r.usage.inputTokens,
+              outputTokens: r.usage.outputTokens,
+              cacheReadTokens: r.usage.cacheReadInputTokens,
+              cacheWriteTokens: r.usage.cacheWriteInputTokens,
+            },
+            subscriptionAuth(p.provider),
+          )
         : undefined,
     runAb: (options) => runAb(options),
     saveAbReport: (report) => saveAbReport(report),
