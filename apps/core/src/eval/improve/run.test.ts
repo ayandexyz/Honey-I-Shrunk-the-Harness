@@ -15,9 +15,10 @@ const SEARCH = CASES.filter((c) => splitSide("trajectory", c.id) === "search").m
 const HELD_OUT = CASES.filter((c) => splitSide("trajectory", c.id) === "heldOut").map((c) => c.id);
 const SYSTEM = "# FreeCode\n\n## Tools\n\nUse tools.\n";
 
-const trial = (passed: boolean, cost = 0.01): TrialResult => ({
+const trial = (passed: boolean, cost = 0.01, turns = 3): TrialResult => ({
   passed,
   reason: passed ? "ok" : "wrong tool",
+  turns,
   durationMs: 1,
   inputTokens: 0,
   outputTokens: 0,
@@ -114,9 +115,42 @@ test("with --max-usd, stops before proposing when the baseline cost is unknown",
   assert.equal(h.abCalls.length, 0);
 });
 
-test("stops when no search case failed", async () => {
-  const r = await runImprove(opts(), harness({ allPass: true }).deps);
-  assert.match(r.stopped ?? "", /no search case failed/);
+test("with every case passing, the proposer still gets the slowest cases to work from", async () => {
+  const h = harness({ allPass: true });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.stopped, undefined);
+  assert.equal(r.failing, 0);
+  assert.equal(r.slow, 5);
+  assert.match(h.files.get("/run/evidence.md") ?? "", /Passing but slow .*\(5\)/);
+});
+
+test("a candidate that keeps every pass and cuts turns by 10% wins on turns", async () => {
+  const h = harness({
+    candidates: [candidate("Stop once the answer is in hand.")],
+    ab: (o) => abReport(o.suite, o.only.map((id) => abCase(id, { passed: 3, turns: 30 }, { passed: 3, turns: 25 }))),
+  });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "survived", r.outcomes[0].reason);
+  assert.equal(r.outcomes[0].search?.win, "turns");
+  assert.match(r.outcomes[0].search?.reason ?? "", /turns −17%/);
+});
+
+test("held-out rejects a candidate that adds more than 10% turns", async () => {
+  const h = harness({
+    candidates: [candidate("Stop once the answer is in hand.")],
+    ab: (o) =>
+      abReport(
+        o.suite,
+        o.only.map((id) =>
+          HELD_OUT.includes(id)
+            ? abCase(id, { passed: 3, turns: 10 }, { passed: 3, turns: 12 })
+            : abCase(id, { passed: 3, turns: 30 }, { passed: 3, turns: 25 }),
+        ),
+      ),
+  });
+  const r = await runImprove(opts(), h.deps);
+  assert.equal(r.outcomes[0].status, "rejected");
+  assert.match(r.outcomes[0].reason ?? "", /held-out turns \+20%/);
 });
 
 test("stops when the proposer is unpriced", async () => {

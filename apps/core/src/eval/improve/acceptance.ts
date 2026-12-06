@@ -2,9 +2,12 @@
 // Does a candidate survive a stage? Pure over `eval ab` reports.
 // Spec: docs/specs/2026-12-06-self-improving-harness.md §6
 //
-//   search    must help: net passes ≥ +2, no case down more than one trial,
-//             no case from majority-pass to majority-fail
-//   held-out  must not hurt: total passes not lower, no majority flip
+//   search    must help: net passes ≥ +2 — or, with net passes ≥ 0, at least
+//             10% fewer turns (an efficiency win: the real sessions' failure
+//             was wandering, not wrong answers) — no case down more than one
+//             trial, no case from majority-pass to majority-fail
+//   held-out  must not hurt: total passes not lower, no majority flip, turns
+//             up no more than 10%
 //
 // Both: every trial ran (an infrastructure failure says nothing about the
 // change, so the stage is inconclusive and the candidate does not pass —
@@ -24,6 +27,10 @@ export type Stage = "search" | "heldOut";
 
 export const MIN_NET_PASSES = 2;
 export const MAX_COST_RATIO = 1.1;
+/** An efficiency win: comparable-pair turns at or below this share of the baseline's. */
+export const MAX_EFFICIENT_TURNS_RATIO = 0.9;
+/** Turns the held-out stage tolerates before calling a candidate harmful. */
+export const MAX_TURNS_RATIO = 1.1;
 
 export interface StageVerdict {
   pass: boolean;
@@ -50,19 +57,26 @@ export interface StageVerdict {
   costBasis: "usd" | "tokens";
   baselineTokens: number;
   candidateTokens: number;
+  /** Comparable-pair model turns, both sides. */
+  baselineTurns: number;
+  candidateTurns: number;
+  /** How a passing search stage won. */
+  win?: "passes" | "turns";
 }
 
 const majority = (passed: number, ran: number) => passed * 2 > ran;
 
-function tokens(cases: readonly AbCaseResult[]) {
+function sum(cases: readonly AbCaseResult[], field: "tokens" | "turns") {
   let baseline = 0;
   let candidate = 0;
   for (const c of cases) {
-    baseline += (c.comparable?.baseline ?? c.baseline).tokens;
-    candidate += (c.comparable?.candidate ?? c.candidate).tokens;
+    baseline += (c.comparable?.baseline ?? c.baseline)[field];
+    candidate += (c.comparable?.candidate ?? c.candidate)[field];
   }
   return { baseline, candidate };
 }
+
+const pct = (was: number, now: number) => `${now >= was ? "+" : "−"}${Math.round(Math.abs(now / was - 1) * 100)}%`;
 
 function costs(cases: readonly AbCaseResult[]) {
   let baseline = 0;
@@ -115,7 +129,8 @@ function judgeRows(stage: Stage, cases: readonly Row[]): StageVerdict {
   const baselinePassed = cases.reduce((n, c) => n + c.baseline.passed, 0);
   const candidatePassed = cases.reduce((n, c) => n + c.candidate.passed, 0);
   const cost = costs(cases);
-  const tok = tokens(cases);
+  const tok = sum(cases, "tokens");
+  const turns = sum(cases, "turns");
   const base = {
     baselinePassed,
     candidatePassed,
@@ -124,6 +139,8 @@ function judgeRows(stage: Stage, cases: readonly Row[]): StageVerdict {
     costBasis: cost ? ("usd" as const) : ("tokens" as const),
     baselineTokens: tok.baseline,
     candidateTokens: tok.candidate,
+    baselineTurns: turns.baseline,
+    candidateTurns: turns.candidate,
   };
   const fail = (reason: string): StageVerdict => ({ pass: false, reason, ...base });
   // A held-out reason becomes a ledger note, and the ledger is shown to the
@@ -147,6 +164,8 @@ function judgeRows(stage: Stage, cases: readonly Row[]): StageVerdict {
   }
 
   const net = candidatePassed - baselinePassed;
+  const fewerTurns = turns.baseline > 0 && turns.candidate <= turns.baseline * MAX_EFFICIENT_TURNS_RATIO;
+  let win: StageVerdict["win"];
   if (stage === "search") {
     const dropped = cases.filter((c) => c.baseline.passed - c.candidate.passed > 1);
     if (dropped.length) {
@@ -156,16 +175,27 @@ function judgeRows(stage: Stage, cases: readonly Row[]): StageVerdict {
         ...confirmable(dropped, (c) => c.baseline.passed - (c.candidate.passed + 1) <= 1),
       };
     }
-    if (net < MIN_NET_PASSES) return fail(`net passes ${net >= 0 ? "+" : ""}${net}, needs +${MIN_NET_PASSES}`);
+    if (net >= MIN_NET_PASSES) win = "passes";
+    else if (net >= 0 && fewerTurns) win = "turns";
+    else {
+      const turnsNote = turns.baseline > 0 ? `, turns ${pct(turns.baseline, turns.candidate)}` : "";
+      return fail(
+        `net passes ${net >= 0 ? "+" : ""}${net}${turnsNote}: needs +${MIN_NET_PASSES}, or no loss and ` +
+          `${Math.round((1 - MAX_EFFICIENT_TURNS_RATIO) * 100)}% fewer turns`,
+      );
+    }
   } else if (net < 0) {
     const worse = cases.filter((c) => c.candidate.passed < c.baseline.passed);
     return { ...fail(`held-out passes ${baselinePassed} → ${candidatePassed}`), ...(net === -1 ? confirmable(worse, () => true) : {}) };
   }
 
+  if (stage === "heldOut" && turns.baseline > 0 && turns.candidate > turns.baseline * MAX_TURNS_RATIO) {
+    return fail(`held-out turns ${pct(turns.baseline, turns.candidate)}, over +${Math.round((MAX_TURNS_RATIO - 1) * 100)}%`);
+  }
   const [was, now, label] = cost ? [cost.baseline, cost.candidate, "cost"] : [tok.baseline, tok.candidate, "tokens"];
   if (was > 0 && now > was * MAX_COST_RATIO) {
-    const pct = Math.round((now / was - 1) * 100);
-    return fail(`${label} +${pct}%, over +${Math.round((MAX_COST_RATIO - 1) * 100)}%`);
+    return fail(`${label} ${pct(was, now)}, over +${Math.round((MAX_COST_RATIO - 1) * 100)}%`);
   }
-  return { pass: true, reason: `passes ${baselinePassed} → ${candidatePassed}`, ...base };
+  const turnsNote = turns.baseline > 0 ? `, turns ${pct(turns.baseline, turns.candidate)}` : "";
+  return { pass: true, reason: `passes ${baselinePassed} → ${candidatePassed}${turnsNote}`, ...base, ...(win ? { win } : {}) };
 }

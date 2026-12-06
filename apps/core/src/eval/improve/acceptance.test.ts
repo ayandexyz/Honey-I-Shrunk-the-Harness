@@ -15,7 +15,7 @@ test("search passes with net +2, no big drop, cost within 10%", () => {
 test("search needs net +2: +1 is noise", () => {
   const v = verdict("search", [abCase("a", { passed: 1 }, { passed: 2 })]);
   assert.equal(v.pass, false);
-  assert.match(v.reason, /net passes \+1, needs \+2/);
+  assert.match(v.reason, /net passes \+1: needs \+2, or no loss and 10% fewer turns/);
 });
 
 test("search rejects a case down by two even when the net is positive", () => {

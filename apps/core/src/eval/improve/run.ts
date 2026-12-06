@@ -16,11 +16,14 @@ import type { BaselineRun } from "./baseline.js";
 import { Budget } from "./budget.js";
 import type { Candidate } from "./candidate.js";
 import type { CaseText } from "./checks.js";
-import { caseEvidence, sessionSignals, type CaseEvidence } from "./evidence.js";
+import { caseEvidence, sessionSignals, slowCaseEvidence, type CaseEvidence } from "./evidence.js";
 import type { ProposeInput, ProposeResult } from "./propose.js";
 import { citableFrom, renderEvidence } from "./render.js";
 import { splitSuite, type SuiteSplit } from "./split.js";
 import { scoreCandidate, type CandidateOutcome } from "./score.js";
+
+/** Slowest passing search cases shown to the proposer (the efficiency evidence). */
+export const SLOW_CASES = 5;
 
 export interface ImproveOptions {
   suites: string[];
@@ -72,6 +75,8 @@ export interface ImproveResult {
   proposerCostUsd?: number;
   /** Failing search cases the proposer was shown. */
   failing: number;
+  /** Slow passing search cases the proposer was shown. */
+  slow: number;
   proposeErrors: string[];
   outcomes: CandidateOutcome[];
   budget: Budget;
@@ -84,7 +89,7 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
   const cases = new Map(o.suites.map((s) => [s, deps.loadCases(s)]));
   const splits = o.suites.map((s) => splitSuite(s, cases.get(s)!.map((c) => c.id), quarantine));
   const budget = new Budget(o.maxUsd, o.maxTrials);
-  const result: ImproveResult = { options: o, splits, failing: 0, proposeErrors: [], outcomes: [], budget };
+  const result: ImproveResult = { options: o, splits, failing: 0, slow: 0, proposeErrors: [], outcomes: [], budget };
   const stop = (why: string) => ((result.stopped = why), deps.log(`stopped: ${why}`), result);
 
   const searchCount = splits.reduce((n, s) => n + s.search.length, 0);
@@ -108,18 +113,29 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
 
   const failing: CaseEvidence[] = [];
   const passing: string[] = [];
+  const slow: CaseEvidence[] = [];
   for (const b of baseline.suites) {
     for (const r of b.results) {
-      const ev = caseEvidence(b.suite, b.cases.find((c) => c.id === r.id)!, r, deps.loadEvents);
+      const kase = b.cases.find((c) => c.id === r.id)!;
+      const ev = caseEvidence(b.suite, kase, r, deps.loadEvents);
       if (ev) failing.push(ev);
       else passing.push(r.id);
+      const s = ev ? null : slowCaseEvidence(b.suite, kase, r, deps.loadEvents);
+      if (s) slow.push(s);
     }
   }
+  slow.sort((a, b) => b.meanTurns - a.meanTurns).splice(SLOW_CASES);
   result.failing = failing.length;
-  if (failing.length === 0) return stop("no search case failed: nothing to propose from");
+  result.slow = slow.length;
 
+  // With every case passing, a candidate can still win on turns (§6), so
+  // the run only stops when there is nothing at all to propose from.
   const sessions = deps.realSessions(o.sinceDays);
-  const input = { failing, passing, signals: sessionSignals(sessions), sessionCount: sessions.length, sinceDays: o.sinceDays };
+  const signals = sessionSignals(sessions);
+  if (failing.length === 0 && slow.length === 0 && signals.length === 0) {
+    return stop("no failing or slow case and no session signal: nothing to propose from");
+  }
+  const input = { failing, passing, slow, signals, sessionCount: sessions.length, sinceDays: o.sinceDays };
   const evidenceMd = renderEvidence(input);
   deps.writeFile(`${o.runDir}/evidence.md`, evidenceMd);
 

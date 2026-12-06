@@ -8,7 +8,7 @@ description: "How FreeCode gets better at its own job — the eval-gated loop th
 > **Living page.** This is where the self-improvement work is explained and
 > tracked as it happens. The plan of record is
 > `docs/specs/2026-12-06-self-improvement-roadmap.md`; this page is its
-> plain-language front door. Last updated 2026-12-06.
+> plain-language front door. Last updated 2026-12-07.
 
 ## The idea in one paragraph
 
@@ -46,9 +46,11 @@ lessons the hard way:
  3. Propose      a stronger model suggests small system-prompt changes
  4. Free checks  drop proposals that are too long, copy a test case,
                  or rest on a single failure
- 5. Visible A/B  each proposal vs today's prompt: ≥ +2 passes, no case
-                 flips from mostly-pass to mostly-fail, ≤ 10% more cost
- 6. Hidden A/B   no worse on the ⅓ of cases the proposer never saw
+ 5. Visible A/B  each proposal vs today's prompt: ≥ +2 passes, or the
+                 same passes in ≥ 10% fewer steps; no case flips from
+                 mostly-pass to mostly-fail, ≤ 10% more cost
+ 6. Hidden A/B   no worse on the ⅓ of cases the proposer never saw,
+                 in passes or (beyond 10%) in steps
  7. Record       losers → ledger as rejected; winners wait for you
  8. You decide   fold a winner into system.md, confirm on your daily model
 ```
@@ -80,9 +82,9 @@ measurement works first.
 
 | Milestone | What | Status |
 | --- | --- | --- |
-| **M0** | Finish v1: retry trials lost to connection drops, stop a stage early once it can't pass, auth-aware cost label, block sleep during a run | code built 2026-12-06; rerun pending |
+| **M0** | Finish v1: retry trials lost to connection drops, stop a stage early once it can't pass, auth-aware cost label, block sleep during a run, recheck one-trial verdicts | done 2026-12-07, merged |
 | **M1** | Proposer reads real transcripts as an agent (not a summary); each proposal predicts what it fixes and what it may break | planned |
-| **M2** | Harder, growing eval set harvested from real-session failures; a must-not-break regression set | in progress: session filter fixed, 5 cases added |
+| **M2** | Measure wasted effort: a rule can win by taking fewer steps; real-session filter; harvested cases as a must-not-break set | in progress: efficiency win, filter and 6 cases built; regression set and real-sized fixtures left |
 | **M3** | Prompt as itemized bullets, edited one at a time, with per-bullet history | planned |
 | **M4** | Archive of past proposals, per-case frontier, cheap staged evaluation | planned |
 | **M5** | Tool descriptions, skills/memory and loop settings as levers; adherence metrics | planned |

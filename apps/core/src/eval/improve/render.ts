@@ -4,7 +4,8 @@
 //
 // Sections are written in priority order and the budget cuts from the end:
 // eval failures first (they are what a candidate is scored on), then the
-// passing ids (what it must not break), then real-session signals. A cut is
+// slowest passing cases (where a fewer-turns win is), then the passing ids
+// (what it must not break), then real-session signals. A cut is
 // announced, so the proposer never mistakes a truncated list for a short one.
 // =============================================================================
 
@@ -17,16 +18,24 @@ export interface EvidenceInput {
   failing: CaseEvidence[];
   /** Search-split cases that passed every trial, by id. */
   passing: string[];
+  /** The passing cases that took the most turns: where an efficiency win is. */
+  slow: CaseEvidence[];
   signals: SignalEvidence[];
   /** Real sessions the signals were folded from, and the window. */
   sessionCount: number;
   sinceDays: number;
 }
 
-function caseBlock(c: CaseEvidence): string {
-  const lines = [`### case:${c.caseId} (${c.suite}) — passed ${c.passed}/${c.ran}`, "", "Prompt:", "", quote(c.prompt)];
+function caseBlock(c: CaseEvidence, label = "Failed trial"): string {
+  const lines = [
+    `### case:${c.caseId} (${c.suite}) — passed ${c.passed}/${c.ran}, ${c.meanTurns.toFixed(1)} turns on average`,
+    "",
+    "Prompt:",
+    "",
+    quote(c.prompt),
+  ];
   c.trials.forEach((t, i) => {
-    lines.push("", `Failed trial ${i + 1}: ${t.reason}`);
+    lines.push("", `${label} ${i + 1}: ${t.reason}`);
     if (t.calls.length) lines.push("Calls:", ...t.calls.map((x) => `- ${x}`));
     if (t.denied.length) lines.push("Refused:", ...t.denied.map((x) => `- ${x}`));
     if (t.warnings.length) lines.push(`Loop warnings: ${t.warnings.join(", ")}`);
@@ -49,7 +58,9 @@ function quote(text: string): string {
 export function renderEvidence(input: EvidenceInput, budget = DEFAULT_BUDGET_CHARS): string {
   const blocks: string[] = [
     `## Failing eval cases (${input.failing.length})`,
-    ...input.failing.map(caseBlock),
+    ...input.failing.map((c) => caseBlock(c)),
+    `## Passing but slow — the same passes in fewer turns is a win (${input.slow.length})`,
+    ...input.slow.map((c) => caseBlock(c, "Longest trial")),
     `## Passing eval cases — must not break (${input.passing.length})`,
     input.passing.map((id) => `case:${id}`).join(", ") || "(none)",
     `## Real sessions — ${input.sessionCount} in the last ${input.sinceDays} days`,
@@ -76,6 +87,7 @@ export function renderEvidence(input: EvidenceInput, budget = DEFAULT_BUDGET_CHA
 export function citableFrom(input: EvidenceInput): Map<string, EvidenceKind> {
   const out = new Map<string, EvidenceKind>();
   for (const id of input.passing) out.set(`case:${id}`, "passing");
+  for (const c of input.slow) out.set(`case:${c.caseId}`, "slow");
   for (const c of input.failing) out.set(`case:${c.caseId}`, "failing");
   for (const s of input.signals) out.set(`signal:${s.signal}`, "signal");
   return out;

@@ -294,7 +294,8 @@ Spec `docs/specs/2026-12-06-self-improving-harness.md`. Runs the shipped
 prompt on each suite's **search** split, shows a proposer model the failures
 (plus loop warnings and refusals from your own sessions), and scores each
 proposed system-prompt change with `eval ab`: first on the search split (must
-gain ≥2 passes, no case down by more than one trial, cost ≤+10%), then on the
+gain ≥2 passes — or lose none and take ≥10% fewer turns — no case down by more
+than one trial, cost ≤+10%), then on the
 **held-out** split the proposer never saw (must not lose passes). Nothing
 ships: survivors land in `experiments.jsonl` with `"verdict": null` and their
 variant file in `evals/prompt-variants/auto/`; losers are recorded as

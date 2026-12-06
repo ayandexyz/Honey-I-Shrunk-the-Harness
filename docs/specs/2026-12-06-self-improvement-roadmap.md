@@ -101,18 +101,31 @@ Meta-Harness's ablation: full traces median 50.0 vs summaries 34.9.
   least as often as v1's; and one live run finds a winner or a better
   near-miss than proposal 2.
 
-### M2 — A harder, growing eval set
+### M2 — Measure wasted effort, not only failures
 
-The proposer cannot learn from 3 failures.
+**Re-scoped 2026-12-07.** The first plan was "make Haiku fail 20–40% of
+visible cases". Probing showed pass/fail on small sandboxes is saturated:
+five cases copied from real-session failure patterns, and a harder
+pixel-wordmark rename, passed 14/15 on Haiku 5.5, 15/15 on Opus 5.5 and
+13/15 on gpt-5.6-luna (both misses one step over a 3-step limit). The real
+sessions did not fail on outcome. They wandered: 30 reads for a one-word
+rename, multi-hour runs that stalled, the user interrupting. So:
 
-- Harvest failures from real sessions: the pathology fold (loop warns,
-  repeated errors, denials, auto-pokes) ranks candidate sessions; `freecode
-  eval add` drafts cases; a person approves.
-- Target a visible-split failure rate of 20–40% on the scoring model.
+- ✅ **Real-session evidence is real** (`improve/sessions.ts`): skip
+  fake-provider test sessions and trials that open with an eval case prompt.
+  391 of 573 "real" sessions with signals were neither.
+- ✅ **Harvested cases** (`evals/coding.jsonl`, 6 cases): kept as a
+  must-not-break set, not as failure evidence.
+- ✅ **Efficiency is a win** (v1 spec §6): a candidate passes search with net
+  passes ≥ 0 and ≥ 10% fewer comparable-pair turns; held-out rejects turns
+  up > 10%. The proposer is shown the 5 slowest passing cases with their
+  longest trial's calls, and is told fewer turns counts.
 - **Regression set** (auto-harness): a case a kept change newly fixed joins a
   must-not-regress list checked in stage 1.
-- **Exit:** ≥ 15 new cases in trajectory + coding, Haiku visible-split failure
-  rate ≥ 20%, and the split re-salted with a recorded new baseline.
+- **Realistic-scale fixtures** (a real-sized repo snapshot, the eval spec's
+  unbuilt Tier 2 sandbox): where wandering can actually happen. Later.
+- **Exit:** a run where at least one candidate reaches a decided verdict on
+  turns, and a person agrees with its reasons.
 
 ### M3 — Itemized prompt playbook
 

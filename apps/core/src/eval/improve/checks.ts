@@ -21,7 +21,7 @@ const COMMON_FILES = new Set([
   "package.json", "readme.md", "agents.md", "claude.md", "tsconfig.json", ".gitignore",
 ]);
 
-export type EvidenceKind = "failing" | "passing" | "signal";
+export type EvidenceKind = "failing" | "slow" | "passing" | "signal";
 
 export interface CaseText {
   id: string;
@@ -84,7 +84,7 @@ export function checkCandidate(c: Candidate, ctx: CheckContext): CheckResult {
   if (unknown.length) return { ok: false, reason: `cites evidence it was not shown: ${unknown.join(", ")}` };
   const problems = cited.filter((e) => ctx.citable.get(e) !== "passing");
   if (problems.length < 2) {
-    return { ok: false, reason: "a rule for one case: needs two failing cases or signals (§4.3)" };
+    return { ok: false, reason: "a rule for one case: needs two failing or slow cases or signals (§4.3)" };
   }
 
   if (quotesACase(c.text, ctx.cases)) {

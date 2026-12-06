@@ -19,7 +19,7 @@ function stageLine(name: string, v: StageVerdict | undefined): string {
     v.costBasis === "usd"
       ? `cost ${usd(v.baselineCostUsd)} → ${usd(v.candidateCostUsd)}`
       : `tokens ${v.baselineTokens} → ${v.candidateTokens}`;
-  return `- ${name}: ${v.pass ? "pass" : "fail"}, ${v.reason} (passes ${v.baselinePassed} → ${v.candidatePassed}, ${cost})`;
+  return `- ${name}: ${v.pass ? "pass" : "fail"}${v.win === "turns" ? " on turns" : ""}, ${v.reason} (passes ${v.baselinePassed} → ${v.candidatePassed}, turns ${v.baselineTurns} → ${v.candidateTurns}, ${cost})`;
 }
 
 function candidateBlock(o: CandidateOutcome): string {
@@ -76,7 +76,7 @@ export function renderReport(r: ImproveResult): string {
       (s) => `- ${s.suite}: ${s.search.length} search, ${s.heldOut.length} held-out, ${s.quarantined.length} quarantined`,
     ),
     "",
-    `## Candidates (${r.outcomes.length}; ${r.failing} failing search cases shown to the proposer)`,
+    `## Candidates (${r.outcomes.length}; ${r.failing} failing and ${r.slow} slow search cases shown to the proposer)`,
     "",
     ...(r.proposeErrors.length ? ["Proposer output dropped:", ...r.proposeErrors.map((e) => `- ${e}`), ""] : []),
     ...r.outcomes.map(candidateBlock),

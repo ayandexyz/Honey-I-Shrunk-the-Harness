@@ -120,9 +120,10 @@ test("renderEvidence never exceeds its budget and says when it cut", () => {
     prompt: "p".repeat(500),
     passed: 0,
     ran: 3,
+    meanTurns: 4,
     trials: [{ reason: "r", calls: Array(12).fill("read(x)"), denied: [], warnings: [] }],
   }));
-  const out = renderEvidence({ failing, passing: ["a"], signals: [], sessionCount: 0, sinceDays: 14 }, 5_000);
+  const out = renderEvidence({ failing, passing: ["a"], slow: [], signals: [], sessionCount: 0, sinceDays: 14 }, 5_000);
   assert.ok(out.length <= 5_000, `length ${out.length}`);
   assert.match(out, /evidence truncated: \d+ more block/);
 });
@@ -131,11 +132,24 @@ test("renderEvidence shows every section when it fits", () => {
   const out = renderEvidence({
     failing: [],
     passing: ["a", "b"],
+    slow: [
+      {
+        suite: "coding",
+        caseId: "b",
+        prompt: "p",
+        passed: 3,
+        ran: 3,
+        meanTurns: 7,
+        trials: [{ reason: "passed in 9 turns", calls: ["read(a)"], denied: [], warnings: [] }],
+      },
+    ],
     signals: [{ signal: "warn:no_progress", occurrences: 2, sessions: 1, examples: [["read(a)"]] }],
     sessionCount: 5,
     sinceDays: 14,
   });
   assert.match(out, /Failing eval cases \(0\)/);
+  assert.match(out, /Passing but slow .*\(1\)\n\n### case:b \(coding\) — passed 3\/3, 7\.0 turns on average/);
+  assert.match(out, /Longest trial 1: passed in 9 turns/);
   assert.match(out, /must not break \(2\)\n\ncase:a, case:b/);
   assert.match(out, /### signal:warn:no_progress — 2× in 1 session/);
   assert.doesNotMatch(out, /truncated/);

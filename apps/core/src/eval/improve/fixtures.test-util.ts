@@ -9,12 +9,13 @@ export interface SideSpec {
   cost?: number;
   unpriced?: number;
   tokens?: number;
+  turns?: number;
 }
 
 const tally = (s: SideSpec, trials: number): SideTally => ({
   passed: s.passed,
   ran: s.ran ?? trials,
-  turns: 0,
+  turns: s.turns ?? 0,
   repeatedCalls: 0,
   tokens: s.tokens ?? 0,
   costUsd: s.unpriced ? undefined : (s.cost ?? 0.1),

@@ -261,6 +261,16 @@ generic is §11 Q5.
 - no held-out case goes from majority-pass to majority-fail;
 - same cost rule.
 
+**Efficiency (2026-12-07, roadmap M2).** Stage 1 also passes a candidate
+that keeps net passes ≥ 0 and cuts comparable-pair model turns by ≥ 10%
+(`MAX_EFFICIENT_TURNS_RATIO`), with the same flip, drop and cost rules. Stage
+2 also rejects turns up by more than 10% (`MAX_TURNS_RATIO`). Every model
+probed passed nearly every case, and the real sessions' failure was wasted
+exploration, so a pass-count-only rule could never accept anything. The
+proposer sees the 5 slowest passing search cases (`slowCaseEvidence`), and
+a run stops only when there is no failing case, no slow case and no session
+signal.
+
 Stage 2 asks "did it hurt?", not "did it help?": most held-out cases already
 pass, so it cannot show much improvement. The improvement claim rests on
 stage 1; generalisation rests on stage 2 not regressing.

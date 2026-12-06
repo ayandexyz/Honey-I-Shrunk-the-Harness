@@ -53,6 +53,8 @@ export interface CaseEvidence {
   passed: number;
   ran: number;
   trials: TrialEvidence[];
+  /** Mean model turns per scored trial: what an efficiency win is measured in. */
+  meanTurns: number;
 }
 
 export interface SignalEvidence {
@@ -105,19 +107,41 @@ export function caseEvidence(
   const scored = result.trials.filter((t) => !t.infra);
   const failed = scored.filter((t) => !t.passed);
   if (failed.length === 0) return null;
+  return {
+    ...caseHead(suite, kase, scored),
+    trials: failed.slice(0, LIMITS.trialsPerCase).map((t) =>
+      trialEvidence(t.reason, (t.sessionId && load(t.sessionId)) || []),
+    ),
+  };
+}
+
+function caseHead(suite: string, kase: EvalCase, scored: CaseResult["trials"]) {
   const prompt =
     kase.prompt.length > LIMITS.promptChars
       ? `${kase.prompt.slice(0, LIMITS.promptChars)}…`
       : kase.prompt;
+  const passed = scored.filter((t) => t.passed).length;
+  const meanTurns = scored.length ? scored.reduce((n, t) => n + t.turns, 0) / scored.length : 0;
+  return { suite, caseId: kase.id, prompt, passed, ran: scored.length, meanTurns };
+}
+
+/**
+ * A case that passed every scored trial, with its LONGEST trial's calls: the
+ * evidence for an efficiency candidate (§6, "fewer turns"). Null when any
+ * trial failed (that is `caseEvidence`'s) or none ran.
+ */
+export function slowCaseEvidence(
+  suite: string,
+  kase: EvalCase,
+  result: CaseResult,
+  load: (sessionId: string) => readonly RolloutEvent[] | null,
+): CaseEvidence | null {
+  const scored = result.trials.filter((t) => !t.infra);
+  if (scored.length === 0 || scored.some((t) => !t.passed)) return null;
+  const longest = scored.reduce((a, b) => (b.turns > a.turns ? b : a));
   return {
-    suite,
-    caseId: kase.id,
-    prompt,
-    passed: scored.length - failed.length,
-    ran: scored.length,
-    trials: failed.slice(0, LIMITS.trialsPerCase).map((t) =>
-      trialEvidence(t.reason, (t.sessionId && load(t.sessionId)) || []),
-    ),
+    ...caseHead(suite, kase, scored),
+    trials: [trialEvidence(`passed in ${longest.turns} turns`, (longest.sessionId && load(longest.sessionId)) || [])],
   };
 }
 
