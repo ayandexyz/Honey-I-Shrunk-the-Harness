@@ -288,6 +288,17 @@ reset connections, which left both candidates inconclusive. So:
 - `eval improve` holds a sleep inhibitor for the run (`--no-inhibit` to
   skip), as `freecode night` does: run 1 sat suspended for 12 hours.
 
+**M0, after run 2 (2026-12-07).** Two more from run 2's report:
+
+- A stage with lost trials is rejected, not inconclusive, when the candidate
+  fails even with every lost trial counted its way (its own as passes, the
+  baseline's as failures). Run 2's #2 sat at 99 → 97 and was left open.
+- A failure one more candidate pass would clear (a 2/3 → 1/3 flip, a drop of
+  exactly two, held-out down by exactly one) carries `confirm`: those cases
+  are re-run at 10 trials per side, once per stage, and the re-run replaces
+  their 3-trial result before the verdict stands. Run 2's #1 won search
+  100 → 104 and was rejected on one held-out case going 2/3 → 1/3.
+
 ## 7. Recording
 
 - Every candidate that reaches stage 1 gets one ledger entry per `eval ab`

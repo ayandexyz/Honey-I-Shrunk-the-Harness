@@ -85,3 +85,17 @@ test("lost trials, flips and big drops are final; a short net is not", () => {
   const short = verdict("search", [abCase("a", { passed: 1 }, { passed: 2 })]);
   assert.deepEqual([lost.final, flip.final, drop.final, short.final], [true, true, true, undefined]);
 });
+
+test("a flip one trial decided asks for confirmation; a clear one does not", () => {
+  const close = verdict("heldOut", [abCase("a", { passed: 2 }, { passed: 1 })]);
+  const clear = verdict("heldOut", [abCase("a", { passed: 3 }, { passed: 0 })]);
+  assert.deepEqual(close.confirm, [{ suite: "trajectory", id: "a" }]);
+  assert.equal(clear.confirm, undefined);
+  assert.doesNotMatch(close.reason, /\ba\b/, "held-out reasons still name no case");
+});
+
+test("held-out down by exactly one pass asks for confirmation of the worse cases", () => {
+  const v = verdict("heldOut", [abCase("a", { passed: 3 }, { passed: 3 }), abCase("b", { passed: 1 }, { passed: 0 })]);
+  assert.equal(v.pass, false);
+  assert.deepEqual(v.confirm, [{ suite: "trajectory", id: "b" }]);
+});

@@ -10,7 +10,9 @@
 //
 // A stage runs suite by suite and stops at the first verdict more cases
 // cannot undo (`StageVerdict.final`), so a candidate already lost on
-// trajectory does not pay for coding.
+// trajectory does not pay for coding. A failure one trial decided
+// (`StageVerdict.confirm`) is first re-run at `CONFIRM_TRIALS` per side, once
+// per stage; the re-run replaces those cases' 3-trial results.
 //
 // Ledger entries are written once the outcome is known, one per `eval ab`
 // report: rejected → "rejected" with an `auto:` note; survived (or stopped by
@@ -51,6 +53,9 @@ export interface ScoreEnv {
   result: ImproveResult;
 }
 
+/** Trials per side when re-running cases a single trial decided (`StageVerdict.confirm`). */
+export const CONFIRM_TRIALS = 10;
+
 const PROMPT_ENV = { FREECODE_APPEND_SYSTEM_FILE: undefined, FREECODE_SYSTEM_FILE: undefined };
 
 /** Trials a report actually ran: both sides of every case, plus retries. */
@@ -85,15 +90,37 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
   const saved: Array<{ report: AbReport; path: string; stage: Stage }> = [];
 
   const runStage = async (stage: Stage, estimate?: number) => {
-    const reports: AbReport[] = [];
+    // `judged` is what the verdict reads; `ran` is everything paid for,
+    // including the reports a confirmation replaced.
+    let judged: AbReport[] = [];
+    const ran: AbReport[] = [];
+    const run = async (suite: string, only: string[], trials: number) => {
+      const report = await deps.runAb({ suite, baseline, candidate, trials, only, retryInfra: o.retryInfra });
+      ran.push(report);
+      saved.push({ report, path: deps.saveAbReport(report), stage });
+      return report;
+    };
+    let confirmed = false;
+    const confirm = async (v: StageVerdict): Promise<StageVerdict> => {
+      if (v.pass || !v.confirm || confirmed) return v;
+      confirmed = true;
+      const refused = budget.refuse(2 * CONFIRM_TRIALS * v.confirm.length);
+      if (refused) return (deps.log(`#${n} ${stage}: no confirmation run (${refused})`), v);
+      for (const suite of new Set(v.confirm.map((c) => c.suite))) {
+        const ids = v.confirm.filter((c) => c.suite === suite).map((c) => c.id);
+        judged = judged.map((r) => (r.suite === suite ? { ...r, cases: r.cases.filter((c) => !ids.includes(c.id)) } : r));
+        judged.push(await run(suite, ids, CONFIRM_TRIALS));
+      }
+      const after = judgeStage(stage, judged);
+      deps.log(`#${n} ${stage}: confirmed ${v.confirm.length} case(s) × ${CONFIRM_TRIALS}: ${after.pass ? "cleared" : "stands"}`);
+      return after;
+    };
+
     const todo = env.splits.filter((s) => (stage === "search" ? s.search : s.heldOut).length > 0);
     let verdict: StageVerdict | undefined;
     for (const [i, s] of todo.entries()) {
-      const only = stage === "search" ? s.search : s.heldOut;
-      const report = await deps.runAb({ suite: s.suite, baseline, candidate, trials: o.trials, only, retryInfra: o.retryInfra });
-      reports.push(report);
-      saved.push({ report, path: deps.saveAbReport(report), stage });
-      verdict = judgeStage(stage, reports);
+      judged.push(await run(s.suite, stage === "search" ? s.search : s.heldOut, o.trials));
+      verdict = await confirm(judgeStage(stage, judged));
       const skipped = todo.slice(i + 1).map((x) => x.suite);
       if (!verdict.pass && verdict.final && skipped.length) {
         verdict = { ...verdict, reason: `${verdict.reason}; stopped early, not run: ${skipped.join(", ")}` };
@@ -101,12 +128,14 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
         break;
       }
     }
-    const spent = spentBy(reports);
-    const trials = reports.reduce((t, r) => t + trialsIn(r), 0);
+    // A failure confirmed only after the last suite (net, cost) gets its run too.
+    verdict = await confirm(verdict ?? judgeStage(stage, judged));
+    const spent = spentBy(ran);
+    const trials = ran.reduce((t, r) => t + trialsIn(r), 0);
     out.trials += trials;
     out.spentUsd = out.spentUsd === undefined || spent === undefined ? undefined : out.spentUsd + spent;
     budget.charge(trials, spent, estimate);
-    return { verdict: verdict ?? judgeStage(stage, reports), spent };
+    return { verdict, spent };
   };
 
   const search = await runStage("search", p.searchUsd);

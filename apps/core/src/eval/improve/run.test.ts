@@ -246,14 +246,51 @@ test("a trial limit below the baseline refuses to start at all", async () => {
 });
 
 test("a stage lost to infrastructure leaves the ledger verdict open", async () => {
+  // Search would pass (+6) and the lost trial could still decide a case: open.
   const h = harness({
     candidates: [candidate("Read before editing.")],
-    ab: (o) => abReport(o.suite, o.only.map((id) => abCase(id, { passed: 3 }, { passed: 1, ran: 1 }))),
+    ab: (o) =>
+      abReport(
+        o.suite,
+        o.only.map((id, i) =>
+          i === 2 ? abCase(id, { passed: 3 }, { passed: 1, ran: 2 }) : abCase(id, { passed: i < 2 ? 0 : 3 }, { passed: 3 }),
+        ),
+      ),
   });
   const r = await runImprove(opts(), h.deps);
   assert.equal(r.outcomes[0].status, "rejected");
   assert.deepEqual(h.records.map((x) => x.extra.verdict), [null]);
   assert.match(h.records[0].extra.note ?? "", /inconclusive/);
+});
+
+test("a candidate that loses even with its lost trials counted its way is rejected, not left open", async () => {
+  const h = harness({
+    candidates: [candidate("Read before editing.")],
+    ab: (o) => abReport(o.suite, o.only.map((id) => abCase(id, { passed: 3 }, { passed: 1, ran: 1 }))),
+  });
+  const r = await runImprove(opts(), h.deps);
+  assert.deepEqual(h.records.map((x) => x.extra.verdict), ["rejected"]);
+  assert.match(r.outcomes[0].reason ?? "", /even counting lost trials its way/);
+});
+
+test("a held-out flip decided by one trial is confirmed before it rejects", async () => {
+  const flipId = HELD_OUT[0];
+  const ab = (confirmed: number) => (o: AbOptions) =>
+    o.trials === 10
+      ? abReport(o.suite, o.only.map((id) => abCase(id, { passed: 7 }, { passed: confirmed }, 10)), 10)
+      : winning((id) => abCase(id, { passed: id === flipId ? 2 : 3 }, { passed: id === flipId ? 1 : 3 }))(o);
+
+  const cleared = harness({ candidates: [candidate("Read before editing.")], ab: ab(7) });
+  const r1 = await runImprove(opts({ maxUsd: undefined, maxTrials: 10_000 }), cleared.deps);
+  assert.equal(r1.outcomes[0].status, "survived", r1.outcomes[0].reason);
+  const confirm = cleared.abCalls.find((c) => c.trials === 10);
+  assert.deepEqual(confirm?.only, [flipId]);
+  assert.equal(r1.outcomes[0].trials, 2 * 3 * (SEARCH.length + HELD_OUT.length) + 2 * 10);
+
+  const stands = harness({ candidates: [candidate("Read before editing.")], ab: ab(4) });
+  const r2 = await runImprove(opts({ maxUsd: undefined, maxTrials: 10_000 }), stands.deps);
+  assert.equal(r2.outcomes[0].status, "rejected");
+  assert.equal(stands.abCalls.filter((c) => c.trials === 10).length, 1, "confirmed once, not again");
 });
 
 test("a stage stops at the first suite that decides it, and charges only what ran", async () => {
