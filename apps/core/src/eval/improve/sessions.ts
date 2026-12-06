@@ -8,6 +8,12 @@
 // tmpdir), but unsandboxed trajectory trials run in the repo itself and look
 // exactly like a user session. Those are excluded by id: every trial's
 // `sessionId` is in `eval_runs.jsonl` or an `eval-ab/*.json` report.
+//
+// Ids are not enough (found 2026-12-07: 391 of 573 "real" sessions with
+// signals were not): older trials predate id recording, and the eval
+// runner's own unit tests write sessions under fake providers into the real
+// store. So a session is also skipped when its provider is a test fake or
+// its first user message is word for word an eval case's prompt.
 // =============================================================================
 
 import * as fs from "fs";
@@ -37,7 +43,12 @@ export interface RealSessionQuery {
   /** Most recent first, at most this many. */
   limit: number;
   sessionsRoot?: string;
+  /** Eval case prompts; a session that opens with one is a trial. */
+  casePrompts?: ReadonlySet<string>;
 }
+
+/** Providers the eval runner's unit tests register (`leakfake`, `timeout-fake`, …). */
+const FAKE_PROVIDER = /fake$/;
 
 /** Ids of the user's own sessions updated since `sinceMs`, newest first. */
 export function recentRealSessions(q: RealSessionQuery): string[] {
@@ -49,8 +60,12 @@ export function recentRealSessions(q: RealSessionQuery): string[] {
     const projectDir = path.join(root, project.name);
     for (const entry of fs.readdirSync(projectDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || q.exclude.has(entry.name)) continue;
-      const updatedAt = readUpdatedAt(path.join(projectDir, entry.name, "meta.json"));
-      if (updatedAt !== undefined && updatedAt >= q.sinceMs) found.push({ id: entry.name, updatedAt });
+      const dir = path.join(projectDir, entry.name);
+      const meta = readMeta(path.join(dir, "meta.json"));
+      if (meta?.updatedAt === undefined || meta.updatedAt < q.sinceMs) continue;
+      if (meta.provider && FAKE_PROVIDER.test(meta.provider)) continue;
+      if (q.casePrompts?.size && q.casePrompts.has(firstUserText(dir) ?? "")) continue;
+      found.push({ id: entry.name, updatedAt: meta.updatedAt });
     }
   }
   return found
@@ -59,10 +74,31 @@ export function recentRealSessions(q: RealSessionQuery): string[] {
     .map((s) => s.id);
 }
 
-function readUpdatedAt(metaPath: string): number | undefined {
+function readMeta(metaPath: string): { updatedAt?: number; provider?: string } | undefined {
   try {
-    const meta = JSON.parse(fs.readFileSync(metaPath, "utf-8")) as { updatedAt?: unknown };
-    return typeof meta.updatedAt === "number" ? meta.updatedAt : undefined;
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf-8")) as { updatedAt?: unknown; provider?: unknown };
+    return {
+      updatedAt: typeof meta.updatedAt === "number" ? meta.updatedAt : undefined,
+      provider: typeof meta.provider === "string" ? meta.provider : undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The session's opening prompt: the first line of `messages.jsonl` is always it. */
+function firstUserText(dir: string): string | undefined {
+  try {
+    const fd = fs.openSync(path.join(dir, "messages.jsonl"), "r");
+    const buf = Buffer.alloc(64 * 1024);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    const first = JSON.parse(buf.subarray(0, n).toString("utf-8").split("\n")[0]) as {
+      role?: string;
+      parts?: Array<{ type?: string; content?: string }>;
+    };
+    if (first.role !== "user") return undefined;
+    return first.parts?.find((p) => p.type === "text")?.content?.trim();
   } catch {
     return undefined;
   }

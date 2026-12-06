@@ -9,10 +9,14 @@ function tmp(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "fc-improve-sessions-"));
 }
 
-function session(root: string, project: string, id: string, updatedAt: number | null): void {
+function session(root: string, project: string, id: string, updatedAt: number | null, extra: { provider?: string; prompt?: string } = {}): void {
   const dir = path.join(root, project, id);
   fs.mkdirSync(dir, { recursive: true });
-  if (updatedAt !== null) fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ id, updatedAt }));
+  if (updatedAt !== null) fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ id, updatedAt, provider: extra.provider }));
+  if (extra.prompt !== undefined) {
+    const line = JSON.stringify({ id: "m1", role: "user", parts: [{ type: "text", content: extra.prompt }], timestamp: 1 });
+    fs.writeFileSync(path.join(dir, "messages.jsonl"), `${line}\n`);
+  }
 }
 
 test("evalSessionIds reads run history and A/B reports", () => {
@@ -51,4 +55,19 @@ test("recentRealSessions is empty when the store does not exist", () => {
     recentRealSessions({ sinceMs: 0, exclude: new Set(), limit: 5, sessionsRoot: path.join(tmp(), "nope") }),
     [],
   );
+});
+
+test("recentRealSessions skips fake-provider test sessions and trials opening with a case prompt", () => {
+  const root = tmp();
+  session(root, "p", "mine", 300, { provider: "anthropic", prompt: "rename the landing page title" });
+  session(root, "p", "unit-test", 300, { provider: "leakfake", prompt: "hi" });
+  session(root, "p", "old-trial", 300, { provider: "minimax", prompt: "Review match.ts and fix any bug." });
+  const ids = recentRealSessions({
+    sinceMs: 0,
+    exclude: new Set(),
+    limit: 10,
+    sessionsRoot: root,
+    casePrompts: new Set(["Review match.ts and fix any bug."]),
+  });
+  assert.deepEqual(ids, ["mine"]);
 });

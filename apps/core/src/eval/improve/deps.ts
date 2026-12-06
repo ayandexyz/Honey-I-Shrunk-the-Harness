@@ -12,7 +12,7 @@ import { priceUsd } from "../../providers/pricing.js";
 import { loadSessionEvents } from "../../rollout/history.js";
 import { runAb } from "../ab-run.js";
 import { saveAbReport } from "../ab-artifacts.js";
-import { evalRoot, loadSuite } from "../dataset.js";
+import { evalRoot, evalsDir, loadSuite } from "../dataset.js";
 import { loadExperiments, recordExperiment } from "../experiments.js";
 import { loadQuarantine } from "../quarantine.js";
 import { runBaseline } from "./baseline.js";
@@ -48,6 +48,17 @@ function priorVariants(): string[] {
   return out;
 }
 
+/** Every case's opening prompt, across every suite in `evals/`. */
+function allCasePrompts(): Set<string> {
+  const prompts = new Set<string>();
+  for (const f of fs.readdirSync(evalsDir())) {
+    // `experiments.jsonl` is the ledger, not a suite.
+    if (!f.endsWith(".jsonl") || f === "experiments.jsonl") continue;
+    for (const c of loadSuite(f.slice(0, -".jsonl".length))) prompts.add(c.prompt.trim());
+  }
+  return prompts;
+}
+
 export function defaultDeps(proposer: string): ImproveDeps {
   const p = splitModel(proposer);
   return {
@@ -55,7 +66,12 @@ export function defaultDeps(proposer: string): ImproveDeps {
     quarantine: loadQuarantine,
     runBaseline,
     realSessions: (sinceDays) =>
-      recentRealSessions({ sinceMs: Date.now() - sinceDays * 86_400_000, exclude: evalSessionIds(), limit: MAX_SESSIONS })
+      recentRealSessions({
+        sinceMs: Date.now() - sinceDays * 86_400_000,
+        exclude: evalSessionIds(),
+        limit: MAX_SESSIONS,
+        casePrompts: allCasePrompts(),
+      })
         .map((id) => ({ id, events: loadSessionEvents(id)?.events ?? [] }))
         .filter((s) => s.events.length > 0),
     loadEvents: (id) => loadSessionEvents(id)?.events ?? null,
