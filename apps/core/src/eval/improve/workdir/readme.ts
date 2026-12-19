@@ -1,0 +1,30 @@
+// =============================================================================
+// The workdir's README: the first file the proposer reads. Layout, an index of
+// the cases worth reading, and the rules it is held to.
+// Spec: docs/specs/2026-12-19-agentic-proposer.md §3–4
+// =============================================================================
+
+import type { CaseIndexRow } from "./build.js";
+
+export function renderReadme(o: { rules: string; index: readonly CaseIndexRow[]; cut: readonly string[]; prior: number }): string {
+  const row = (r: CaseIndexRow) => `| ${r.path} | ${r.kind} | ${r.passed}/${r.ran} | ${r.meanTurns.toFixed(1)} |`;
+  return [
+    "# Workdir for proposing system-prompt changes",
+    "Everything here is read-only evidence from the current prompt's baseline run.",
+    [
+      "- `system.md`: the prompt you are improving.",
+      "- `ledger.md`: changes already tried, with their verdicts.",
+      "- `cases/<suite>/<id>/case.md`: a case's prompt, what it checks, fixture files, and each trial's outcome.",
+      "- `cases/<suite>/<id>/trial-<n>.md`: one trial's full transcript, tool calls and results included.",
+      `- \`prior/<id>.md\`: ${o.prior} earlier experiments: the text tried and how each case moved.`,
+    ].join("\n"),
+    "Read transcripts before proposing. A rule should explain what you saw the agent do, in more than one case.",
+    "## Cases",
+    o.index.length
+      ? ["| case | why it is here | passed | mean turns |", "|---|---|---|---|", ...o.index.map(row)].join("\n")
+      : "(none failed and none was slow)",
+    ...(o.cut.length ? [`## Left out for size\n\n${o.cut.map((p) => `- ${p}`).join("\n")}`] : []),
+    "## Rules and reply format",
+    o.rules,
+  ].join("\n\n");
+}

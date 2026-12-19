@@ -403,6 +403,13 @@ export interface TrialResult {
    * gone. Absent on a trial that failed before a session existed.
    */
   sessionId?: string;
+  /**
+   * Sessions an earlier prompt of the same trial ran in, oldest first: a case
+   * with `followUps` or `sessions` runs more than one. `sessionId` is always
+   * the last. The agentic proposer reads them in order (spec
+   * 2026-12-19-agentic-proposer §3).
+   */
+  earlierSessionIds?: string[];
 
   // --- comparison metrics ------------------------------------------------
   // Recorded on every trial, not just when comparing: a metric you can only

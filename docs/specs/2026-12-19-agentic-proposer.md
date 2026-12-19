@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Phase 1 built 2026-12-19; phases 2–6 not started. Branch `feat/self-improvement-m2`
+**Status:** plan, 2026-12-19. Phases 1–2 built 2026-12-19; phases 3–6 not started. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on
@@ -114,12 +114,30 @@ Each phase ends with its tests green and a commit.
    edit cannot change a frozen baseline), written by `runImprove` right after
    the baseline so a run that stops early still leaves it;
    `loadBaselineRecord` refuses another version. Gap for phase 2: a
-   multi-prompt case (`followUps`) records only its LAST session's id
-   (`runner.ts`), so its earlier turns' transcripts need `earlierSessionIds`
-   carried on `TrialResult` too.
+   case with separate memory-teaching `sessions` recorded only its LAST
+   session's id (`followUps` share one session, so they were never a gap);
+   phase 2 carries `TrialResult.earlierSessionIds`.
 2. **Workdir builder.** Pure functions from baseline + transcripts + ledger
    to files (`improve/workdir/`), with tests for the held-out guarantee, the
-   size bounds, redaction and path rewriting. No model calls.
+   size bounds, redaction and path rewriting. No model calls. ✅ **Built
+   2026-12-19** (`build.ts`, `transcript.ts`, `readme.ts`). As built:
+   - A failing case's contrast trial is a PASSING trial of the same case
+     when it has one: the closest contrast there is.
+   - "Verify output" is the scorer's `reason`, which already carries the
+     verify command's salient line (`scorers/outcome.ts`); trials keep no
+     raw output.
+   - **Held-out leak found and fixed:** 11 hand-written ledger notes
+     (2026-09 to 2026-11, before the split) name held-out cases, and v1's
+     `ledgerSummary` was passing them to the proposer verbatim.
+     `redactHeldOut` (`split.ts`) now replaces held-out ids in every ledger
+     hypothesis and note before any proposer sees them (`run.ts`), and the
+     builder runs it over every file as a last pass.
+   - Smoke test on the 2026-12-19 MiniMax-M3 trajectory A/B's baseline
+     side: 23 search cases, 69/69 transcripts found, 49 files, 346 KB,
+     nothing cut; zero held-out ids, home paths, sandbox paths or secrets
+     in the output.
+   - **Not built yet: real-session excerpts** (`sessions/`), pending §8
+     question 3.
 3. **Agent proposer.** Run the loop over the workdir, parse the reply,
    record usage. `--proposer agent|digest`.
 4. **Manifest + report.** Parse, validate (search ids only), and the

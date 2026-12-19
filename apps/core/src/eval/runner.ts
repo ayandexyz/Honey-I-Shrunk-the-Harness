@@ -607,6 +607,7 @@ async function runTrialIn(
       redirectsSkipped: 0,
       questionsRejected,
       sessionId,
+      ...(earlierSessionIds.length > 0 ? { earlierSessionIds: [...earlierSessionIds] } : {}),
       // A rubric case carries `score` even when it never reached the judge.
       // The key's PRESENCE is how `gate.ts` knows a result was judged at all;
       // dropping it on the crash path made a judged suite whose cases all died
@@ -797,6 +798,7 @@ async function runTrialIn(
     efficiency: trialEfficiency(trace),
     ...(echoed.length > 0 ? { echoedModels: echoed } : {}),
     sessionId,
+    ...(earlierSessionIds.length > 0 ? { earlierSessionIds: [...earlierSessionIds] } : {}),
   };
 }
 
