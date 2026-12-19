@@ -74,14 +74,17 @@ not when the code is written.
 
 ### M0 — Land v1 (branch `feat/self-improving-harness`)
 
-**Built 2026-12-06** (v1 spec §6 "M0"); exit criterion (the rerun) pending.
+**Done 2026-12-19.** Built 2026-12-06 (v1 spec §6 "M0"); exit met by run 3
+(2026-12-06/07): every candidate decided, rule 1 kept, rules 2 and 3
+rejected (`2026-12-06-trajectory-6`…`-10`, `2026-12-06-coding-5`…`-8`).
 
 - Retry a trial lost to infrastructure once before a stage is inconclusive.
 - Stop a stage as soon as it can no longer pass.
 - Cost label respects auth mode (subscription calls are unpriced, not $0.11).
 - `eval improve` holds a sleep inhibitor like `night` does.
 - **Exit:** a rerun of run 1's setup reaches a verdict (kept-candidate or
-  rejected) on every candidate. Then merge to `main`.
+  rejected) on every candidate. ~~Then merge to `main`.~~ Merge deferred:
+  see §8 decision 2.
 
 ### M1 — Proposer reads transcripts, not a digest
 
@@ -223,8 +226,9 @@ Recorded per run in the report and the ledger, so the loop can be judged:
 1. **Runner model.** Haiku 5.5 is cheap but its gains on SWE-style tasks were
    small in the literature. Keep Haiku for search and always confirm on the
    daily model (v1 §7), or search on the daily model directly once budget allows?
-2. **Branch policy.** Each milestone on its own branch, merged when its exit
-   criterion is met (M0 first), or one long-lived `feat/self-improving-harness`?
+2. ~~**Branch policy.**~~ **Decided 2026-12-19 (owner):** one long-lived
+   branch, `feat/self-improvement-m2`, carries M1–M5 and merges to `main`
+   once, when they hold. M6 stays gated on that (§5).
 3. **Subscription runs.** Long runs through the Anthropic OAuth login carry the
    ToS note in `2026-09-05-anthropic-oauth-provider.md` §0.1. Accept for search
    runs, or move scoring to an API key once one exists?
