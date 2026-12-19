@@ -51,6 +51,7 @@ function harness(over: {
   h.deps = {
     loadCases: () => CASES,
     quarantine: () => new Set(),
+    mustNotRegress: () => new Set(),
     runBaseline: async (split) => ({
       retried: 0,
       costUsd: "baselineCost" in over ? over.baselineCost : 1,

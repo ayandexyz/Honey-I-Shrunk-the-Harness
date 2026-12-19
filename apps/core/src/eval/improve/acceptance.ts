@@ -5,7 +5,8 @@
 //   search    must help: net passes ≥ +2 — or, with net passes ≥ 0, at least
 //             10% fewer turns (an efficiency win: the real sessions' failure
 //             was wandering, not wrong answers) — no case down more than one
-//             trial, no case from majority-pass to majority-fail
+//             trial, no case from majority-pass to majority-fail, and no pass
+//             lost on a regression-set case (`regression.ts`)
 //   held-out  must not hurt: total passes not lower, no majority flip, turns
 //             up no more than 10%
 //
@@ -107,16 +108,21 @@ function inCandidateFavour(c: Row): Row {
   };
 }
 
-export function judgeStage(stage: Stage, reports: readonly AbReport[]): StageVerdict {
+/** `guarded`: `suite/id` keys of regression-set search cases (`SuiteSplit.guarded`). */
+export function judgeStage(
+  stage: Stage,
+  reports: readonly AbReport[],
+  guarded: ReadonlySet<string> = new Set(),
+): StageVerdict {
   const cases: Row[] = reports.flatMap((r) => r.cases.map((c) => ({ ...c, trials: r.trials, suite: r.suite })));
   const short = cases.filter((c) => c.baseline.ran < c.trials || c.candidate.ran < c.trials);
-  if (!short.length) return judgeRows(stage, cases);
+  if (!short.length) return judgeRows(stage, cases, guarded);
 
   // A lost trial says nothing about the change — unless the change fails
   // even with every lost trial counted its way, in which case nothing the
   // lost trials could have said would save it (run 2's #2: 99 → 97).
-  const actual = judgeRows(stage, cases);
-  const best = judgeRows(stage, cases.map(inCandidateFavour));
+  const actual = judgeRows(stage, cases, guarded);
+  const best = judgeRows(stage, cases.map(inCandidateFavour), guarded);
   const numbers = { ...actual, pass: false, reason: "" };
   if (!best.pass) {
     return { ...numbers, reason: `${best.reason} (even counting lost trials its way)`, final: true, confirm: best.confirm };
@@ -125,7 +131,7 @@ export function judgeStage(stage: Stage, reports: readonly AbReport[]): StageVer
   return { ...numbers, reason: `inconclusive: infrastructure failures in ${where}`, inconclusive: true, final: true };
 }
 
-function judgeRows(stage: Stage, cases: readonly Row[]): StageVerdict {
+function judgeRows(stage: Stage, cases: readonly Row[], guarded: ReadonlySet<string>): StageVerdict {
   const baselinePassed = cases.reduce((n, c) => n + c.baseline.passed, 0);
   const candidatePassed = cases.reduce((n, c) => n + c.candidate.passed, 0);
   const cost = costs(cases);
@@ -167,6 +173,14 @@ function judgeRows(stage: Stage, cases: readonly Row[]): StageVerdict {
   const fewerTurns = turns.baseline > 0 && turns.candidate <= turns.baseline * MAX_EFFICIENT_TURNS_RATIO;
   let win: StageVerdict["win"];
   if (stage === "search") {
+    const slipped = cases.filter((c) => guarded.has(`${c.suite}/${c.id}`) && c.candidate.passed < c.baseline.passed);
+    if (slipped.length) {
+      return {
+        ...fail(`regression-set case lost a pass: ${names(slipped)}`),
+        final: true,
+        ...confirmable(slipped, (c) => c.candidate.passed + 1 >= c.baseline.passed),
+      };
+    }
     const dropped = cases.filter((c) => c.baseline.passed - c.candidate.passed > 1);
     if (dropped.length) {
       return {

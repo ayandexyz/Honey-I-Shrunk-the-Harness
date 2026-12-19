@@ -36,7 +36,11 @@ export function quarantinePath(): string {
 }
 
 export function loadQuarantine(): Set<string> {
-  const file = quarantinePath();
+  return readIdList(quarantinePath());
+}
+
+/** One id per line, `#` comments, `id  # reason` inline; a missing file is empty. */
+export function readIdList(file: string): Set<string> {
   if (!fs.existsSync(file)) return new Set();
   const ids = fs
     .readFileSync(file, "utf-8")

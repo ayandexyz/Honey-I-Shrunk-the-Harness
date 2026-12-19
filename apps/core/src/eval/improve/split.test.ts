@@ -37,3 +37,10 @@ test("every case lands in exactly one bucket, order kept", () => {
   const searchOrder = split.search.map((id) => ids.indexOf(id));
   assert.deepEqual(searchOrder, [...searchOrder].sort((x, y) => x - y));
 });
+
+test("only search cases are guarded; a listed held-out or quarantined case is ignored", () => {
+  const all = splitSuite("coding", ids, new Set());
+  const [s, h] = [all.search[0], all.heldOut[0]];
+  const split = splitSuite("coding", ids, new Set(["case-3"]), new Set([`coding/${s}`, `coding/${h}`, "coding/case-3", `trajectory/${all.search[1]}`]));
+  assert.deepEqual(split.guarded, s === "case-3" ? [] : [s]);
+});

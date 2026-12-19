@@ -99,3 +99,24 @@ test("held-out down by exactly one pass asks for confirmation of the worse cases
   assert.equal(v.pass, false);
   assert.deepEqual(v.confirm, [{ suite: "trajectory", id: "b" }]);
 });
+
+test("search refuses any lost pass on a regression-set case, and confirms a one-trial loss", () => {
+  const guarded = new Set(["trajectory/kept-fix"]);
+  const cases = [abCase("kept-fix", { passed: 3 }, { passed: 2 }), abCase("b", { passed: 0 }, { passed: 3 })];
+  const v = judgeStage("search", [abReport("trajectory", cases)], guarded);
+  assert.equal(v.pass, false);
+  assert.match(v.reason, /regression-set case lost a pass: trajectory\/kept-fix/);
+  assert.equal(v.final, true);
+  assert.deepEqual(v.confirm, [{ suite: "trajectory", id: "kept-fix" }]);
+  assert.equal(verdict("search", cases).pass, true, "unlisted, the same report wins on net passes");
+  // At a confirmation's 10 trials, 10 → 8 keeps the majority but is two passes, not one coin toss.
+  const two = judgeStage("search", [abReport("trajectory", [abCase("kept-fix", { passed: 10 }, { passed: 8 }, 10)], 10)], guarded);
+  assert.match(two.reason, /regression-set case lost a pass/);
+  assert.equal(two.confirm, undefined);
+});
+
+test("the regression set is a search-stage rule only", () => {
+  const guarded = new Set(["trajectory/a"]);
+  const v = judgeStage("heldOut", [abReport("trajectory", [abCase("a", { passed: 3 }, { passed: 2 }), abCase("b", { passed: 0 }, { passed: 1 })])], guarded);
+  assert.equal(v.pass, true, v.reason);
+});

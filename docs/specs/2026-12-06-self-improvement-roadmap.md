@@ -120,8 +120,9 @@ rename, multi-hour runs that stalled, the user interrupting. So:
   passes ≥ 0 and ≥ 10% fewer comparable-pair turns; held-out rejects turns
   up > 10%. The proposer is shown the 5 slowest passing cases with their
   longest trial's calls, and is told fewer turns counts.
-- **Regression set** (auto-harness): a case a kept change newly fixed joins a
-  must-not-regress list checked in stage 1.
+- ✅ **Regression set** (auto-harness): a case a kept change newly fixed joins a
+  must-not-regress list checked in stage 1 (`evals/regression.txt`,
+  `improve/regression.ts`; built 2026-12-19, first entry from rule 1).
 - **Realistic-scale fixtures** (a real-sized repo snapshot, the eval spec's
   unbuilt Tier 2 sandbox): where wandering can actually happen. Later.
 - **Exit:** a run where at least one candidate reaches a decided verdict on

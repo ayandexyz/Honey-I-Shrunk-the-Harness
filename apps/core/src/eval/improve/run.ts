@@ -47,6 +47,8 @@ export interface ImproveOptions {
 export interface ImproveDeps {
   loadCases(suite: string): EvalCase[];
   quarantine(): Set<string>;
+  /** `suite/id` keys from `evals/regression.txt`. */
+  mustNotRegress(): Set<string>;
   runBaseline(
     split: Array<{ suite: string; ids: string[] }>,
     trials: number,
@@ -86,8 +88,9 @@ export interface ImproveResult {
 
 export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<ImproveResult> {
   const quarantine = deps.quarantine();
+  const mustNotRegress = deps.mustNotRegress();
   const cases = new Map(o.suites.map((s) => [s, deps.loadCases(s)]));
-  const splits = o.suites.map((s) => splitSuite(s, cases.get(s)!.map((c) => c.id), quarantine));
+  const splits = o.suites.map((s) => splitSuite(s, cases.get(s)!.map((c) => c.id), quarantine, mustNotRegress));
   const budget = new Budget(o.maxUsd, o.maxTrials);
   const result: ImproveResult = { options: o, splits, failing: 0, slow: 0, proposeErrors: [], outcomes: [], budget };
   const stop = (why: string) => ((result.stopped = why), deps.log(`stopped: ${why}`), result);

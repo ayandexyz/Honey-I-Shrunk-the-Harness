@@ -17,6 +17,7 @@ import { loadExperiments, recordExperiment } from "../experiments.js";
 import { loadQuarantine } from "../quarantine.js";
 import { runBaseline } from "./baseline.js";
 import { propose, providerComplete } from "./propose.js";
+import { loadRegressionSet } from "./regression.js";
 import type { ImproveDeps } from "./run.js";
 import { evalSessionIds, recentRealSessions } from "./sessions.js";
 
@@ -64,6 +65,7 @@ export function defaultDeps(proposer: string): ImproveDeps {
   return {
     loadCases: loadSuite,
     quarantine: loadQuarantine,
+    mustNotRegress: loadRegressionSet,
     runBaseline,
     realSessions: (sinceDays) =>
       recentRealSessions({

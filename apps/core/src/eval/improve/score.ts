@@ -90,6 +90,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
   const saved: Array<{ report: AbReport; path: string; stage: Stage }> = [];
 
   const runStage = async (stage: Stage, estimate?: number) => {
+    const guarded = new Set(env.splits.flatMap((s) => s.guarded.map((id) => `${s.suite}/${id}`)));
     // `judged` is what the verdict reads; `ran` is everything paid for,
     // including the reports a confirmation replaced.
     let judged: AbReport[] = [];
@@ -111,7 +112,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
         judged = judged.map((r) => (r.suite === suite ? { ...r, cases: r.cases.filter((c) => !ids.includes(c.id)) } : r));
         judged.push(await run(suite, ids, CONFIRM_TRIALS));
       }
-      const after = judgeStage(stage, judged);
+      const after = judgeStage(stage, judged, guarded);
       deps.log(`#${n} ${stage}: confirmed ${v.confirm.length} case(s) × ${CONFIRM_TRIALS}: ${after.pass ? "cleared" : "stands"}`);
       return after;
     };
@@ -120,7 +121,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
     let verdict: StageVerdict | undefined;
     for (const [i, s] of todo.entries()) {
       judged.push(await run(s.suite, stage === "search" ? s.search : s.heldOut, o.trials));
-      verdict = await confirm(judgeStage(stage, judged));
+      verdict = await confirm(judgeStage(stage, judged, guarded));
       const skipped = todo.slice(i + 1).map((x) => x.suite);
       if (!verdict.pass && verdict.final && skipped.length) {
         verdict = { ...verdict, reason: `${verdict.reason}; stopped early, not run: ${skipped.join(", ")}` };
@@ -129,7 +130,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
       }
     }
     // A failure confirmed only after the last suite (net, cost) gets its run too.
-    verdict = await confirm(verdict ?? judgeStage(stage, judged));
+    verdict = await confirm(verdict ?? judgeStage(stage, judged, guarded));
     const spent = spentBy(ran);
     const trials = ran.reduce((t, r) => t + trialsIn(r), 0);
     out.trials += trials;

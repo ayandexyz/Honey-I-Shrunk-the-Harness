@@ -28,6 +28,12 @@ export interface SuiteSplit {
   heldOut: string[];
   /** In `evals/quarantine.txt`: in neither side, since a flake scores noise. */
   quarantined: string[];
+  /**
+   * Search cases in `evals/regression.txt`: a kept change fixed them, so a
+   * candidate may not lose a pass on one. A listed held-out case is ignored —
+   * a stage-1 reason names its cases, and the next proposer reads it.
+   */
+  guarded: string[];
 }
 
 export function splitSide(suite: string, caseId: string): SplitSide {
@@ -41,11 +47,14 @@ export function splitSuite(
   suite: string,
   caseIds: readonly string[],
   quarantine: ReadonlySet<string>,
+  /** `suite/id` keys from `evals/regression.txt`. */
+  mustNotRegress: ReadonlySet<string> = new Set(),
 ): SuiteSplit {
-  const out: SuiteSplit = { suite, search: [], heldOut: [], quarantined: [] };
+  const out: SuiteSplit = { suite, search: [], heldOut: [], quarantined: [], guarded: [] };
   for (const id of caseIds) {
     if (quarantine.has(id)) out.quarantined.push(id);
     else out[splitSide(suite, id)].push(id);
   }
+  out.guarded = out.search.filter((id) => mustNotRegress.has(`${suite}/${id}`));
   return out;
 }

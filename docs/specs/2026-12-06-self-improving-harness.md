@@ -271,6 +271,15 @@ proposer sees the 5 slowest passing search cases (`slowCaseEvidence`), and
 a run stops only when there is no failing case, no slow case and no session
 signal.
 
+**Regression set (2026-12-19, roadmap M2).** A case a kept change newly
+fixed is listed in `evals/regression.txt` (`suite/id  # reason`). Stage 1
+rejects a candidate that loses any pass on a listed case, not only a
+majority flip, so a win cannot quietly erode under the next change. A
+one-trial loss carries `confirm` like the other close calls. Only search
+cases count (`SuiteSplit.guarded`): a listed held-out case is ignored, since
+a stage-1 reason names its cases and the next proposer reads it. First
+entry: `trajectory/read-before-explaining-edit`, fixed by rule 1.
+
 Stage 2 asks "did it hurt?", not "did it help?": most held-out cases already
 pass, so it cannot show much improvement. The improvement claim rests on
 stage 1; generalisation rests on stage 2 not regressing.

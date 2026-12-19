@@ -1,0 +1,9 @@
+# Regression set for `freecode eval improve` — roadmap M2.
+#
+# One `suite/case-id` per line, `# reason` inline. A case lands here when a
+# KEPT change newly fixed it; stage 1 (search) then refuses any candidate that
+# loses a pass on it, not only a majority flip. A one-trial loss is re-run
+# (`StageVerdict.confirm`) before it decides. Only search-split cases count:
+# a listed held-out case is ignored, since stage-1 reasons name their cases.
+
+trajectory/read-before-explaining-edit  # rule 1 (system.md §Tools): 0/3 -> 3/3 on Haiku and Opus 5.5; 2026-12-06-trajectory-6, 2026-12-07-trajectory-1
