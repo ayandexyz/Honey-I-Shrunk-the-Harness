@@ -103,6 +103,9 @@ Meta-Harness's ablation: full traces median 50.0 vs summaries 34.9.
 
 ### M2 — Measure wasted effort, not only failures
 
+**Done 2026-12-19** (exit criterion met, below). Realistic-scale fixtures
+stay open as later work.
+
 **Re-scoped 2026-12-07.** The first plan was "make Haiku fail 20–40% of
 visible cases". Probing showed pass/fail on small sandboxes is saturated:
 five cases copied from real-session failure patterns, and a harder
@@ -126,7 +129,12 @@ rename, multi-hour runs that stalled, the user interrupting. So:
 - **Realistic-scale fixtures** (a real-sized repo snapshot, the eval spec's
   unbuilt Tier 2 sandbox): where wandering can actually happen. Later.
 - **Exit:** a run where at least one candidate reaches a decided verdict on
-  turns, and a person agrees with its reasons.
+  turns, and a person agrees with its reasons. ✅ **Met 2026-12-19**: run 3's
+  rule 2 ("one broader look, then stop") kept every pass but cut turns only
+  5%, so it was rejected on turns (`2026-12-06-trajectory-9` /
+  `2026-12-06-coding-7`). The owner agreed: a real but small saving, and the
+  10% bar is not lowered after seeing a result. Run 3 also produced the first
+  kept rule (rule 1, in `system.md` since 2026-12-19).
 
 ### M3 — Itemized prompt playbook
 
