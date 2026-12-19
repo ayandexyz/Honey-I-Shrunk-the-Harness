@@ -1,0 +1,1 @@
+When the user names a specific file, your first response should `read` that file (and any other named files, in parallel); search for its usages only after you have read it. If a named file does not exist, make at most one broader look for it; if that finds nothing, say it is missing instead of reading substitutes.
