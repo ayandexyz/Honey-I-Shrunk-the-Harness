@@ -90,6 +90,8 @@ rejected (`2026-12-06-trajectory-6`…`-10`, `2026-12-06-coding-5`…`-8`).
 
 Meta-Harness's ablation: full traces median 50.0 vs summaries 34.9.
 
+**Plan 2026-12-19:** `2026-12-19-agentic-proposer.md` (six phases, not started).
+
 - Build a proposer workdir per run: baseline transcripts of failing **and**
   passing trials (search split only), each case's prompt + verify output,
   prior candidates' text + per-case scores, ledger entries, session pathology
