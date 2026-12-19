@@ -4,6 +4,7 @@ import type { AbOptions, AbReport } from "../ab-run.js";
 import type { ExperimentExtra } from "../experiments.js";
 import type { CaseResult, EvalCase, TrialResult } from "../types.js";
 import type { Candidate } from "./candidate.js";
+import { BASELINE_VERSION, type BaselineRecord } from "./baseline.js";
 import { abCase, abReport } from "./fixtures.test-util.js";
 import { renderReport } from "./report.js";
 import { runImprove, type ImproveDeps, type ImproveOptions } from "./run.js";
@@ -351,4 +352,15 @@ test("retried trials count against the trial budget", async () => {
   });
   const r = await runImprove(opts({ maxUsd: undefined, maxTrials: 10_000 }), h.deps);
   assert.equal(r.outcomes[0].trials, 2 * 3 * SEARCH.length + 2);
+});
+
+test("the baseline is saved with each trial's session, even when the run stops right after it", async () => {
+  const h = harness({ baselineCost: undefined, candidates: [candidate("a")] });
+  await runImprove(opts(), h.deps);
+  const saved = JSON.parse(h.files.get("/run/baseline.json") ?? "{}") as BaselineRecord;
+  assert.equal(saved.version, BASELINE_VERSION);
+  assert.equal(saved.model, "anthropic/claude-haiku-5-5");
+  assert.equal(saved.trials, 3);
+  assert.deepEqual(saved.suites.map((s) => s.suite), ["trajectory"]);
+  assert.ok(saved.suites[0].cases.length > 0 && saved.suites[0].results.every((r) => r.trials.length === 3));
 });

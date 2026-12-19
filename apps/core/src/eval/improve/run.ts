@@ -12,7 +12,7 @@ import type { RolloutEvent } from "../../rollout/types.js";
 import type { AbOptions, AbReport } from "../ab-run.js";
 import type { ExperimentExtra, ExperimentRecord } from "../experiments.js";
 import type { EvalCase } from "../types.js";
-import type { BaselineRun } from "./baseline.js";
+import { BASELINE_FILE, baselineRecord, type BaselineRun } from "./baseline.js";
 import { Budget } from "./budget.js";
 import type { Candidate } from "./candidate.js";
 import type { CaseText } from "./checks.js";
@@ -109,6 +109,10 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
     o.retryInfra,
   );
   result.baselineCostUsd = baseline.costUsd;
+  deps.writeFile(
+    `${o.runDir}/${BASELINE_FILE}`,
+    JSON.stringify(baselineRecord(baseline, o.model, o.trials, new Date().toISOString())),
+  );
   budget.charge(baselineTrials + baseline.retried, baseline.costUsd);
   if (baseline.costUsd === undefined && o.maxUsd !== undefined) {
     return stop("baseline cost unknown (unpriced trials): --max-usd cannot be kept; use --max-trials");

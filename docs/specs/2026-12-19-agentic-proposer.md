@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Nothing built. Branch `feat/self-improvement-m2`
+**Status:** plan, 2026-12-19. Phase 1 built 2026-12-19; phases 2–6 not started. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on
@@ -109,7 +109,14 @@ Each phase ends with its tests green and a commit.
 1. **Persist the baseline.** Save the baseline run's per-trial results
    (with `sessionId`) to `<runDir>/baseline.json`. Without it no run can be
    replayed and the exit comparison has no frozen input. Cheap; worth having
-   even if M1 stopped here.
+   even if M1 stopped here. ✅ **Built 2026-12-19**: `BaselineRecord`
+   (`improve/baseline.ts`, versioned, cases stored whole so a later suite
+   edit cannot change a frozen baseline), written by `runImprove` right after
+   the baseline so a run that stops early still leaves it;
+   `loadBaselineRecord` refuses another version. Gap for phase 2: a
+   multi-prompt case (`followUps`) records only its LAST session's id
+   (`runner.ts`), so its earlier turns' transcripts need `earlierSessionIds`
+   carried on `TrialResult` too.
 2. **Workdir builder.** Pure functions from baseline + transcripts + ledger
    to files (`improve/workdir/`), with tests for the held-out guarantee, the
    size bounds, redaction and path rewriting. No model calls.

@@ -8,6 +8,7 @@
 // and its cost is what the budget projection is built on.
 // =============================================================================
 
+import * as fs from "fs";
 import { withInfraRetry } from "../ab.js";
 import { waitBeforeRetry } from "../ab-run.js";
 import { loadSuite } from "../dataset.js";
@@ -26,6 +27,40 @@ export interface BaselineRun {
   costUsd?: number;
   /** Trials re-run after an infrastructure death. */
   retried: number;
+}
+
+/**
+ * `<runDir>/baseline.json`: what the baseline ran and scored, trial by trial.
+ * A trial's `sessionId` is the way back to its transcript, which is what the
+ * agentic proposer reads (spec 2026-12-19-agentic-proposer §6 phase 1) and
+ * what lets a proposer be re-run on a frozen baseline without paying for
+ * the trials again. Cases are stored whole: a suite edited later must not
+ * change what a frozen baseline meant.
+ */
+export const BASELINE_FILE = "baseline.json";
+export const BASELINE_VERSION = 1;
+
+export interface BaselineRecord {
+  version: typeof BASELINE_VERSION;
+  /** The scored model, `provider/model`. */
+  model: string;
+  trials: number;
+  ranAt: string;
+  suites: BaselineSuite[];
+  costUsd?: number;
+  retried: number;
+}
+
+export function baselineRecord(run: BaselineRun, model: string, trials: number, ranAt: string): BaselineRecord {
+  return { version: BASELINE_VERSION, model, trials, ranAt, ...run };
+}
+
+export function loadBaselineRecord(file: string): BaselineRecord {
+  const parsed = JSON.parse(fs.readFileSync(file, "utf-8")) as Partial<BaselineRecord>;
+  if (parsed.version !== BASELINE_VERSION || !Array.isArray(parsed.suites)) {
+    throw new Error(`${file}: not a version ${BASELINE_VERSION} baseline record`);
+  }
+  return parsed as BaselineRecord;
 }
 
 export async function runBaseline(
