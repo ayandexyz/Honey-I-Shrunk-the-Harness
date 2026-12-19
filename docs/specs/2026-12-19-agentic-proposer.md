@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Phases 1–2 built 2026-12-19; phases 3–6 not started. Branch `feat/self-improvement-m2`
+**Status:** plan, 2026-12-19. Phases 1–3 built 2026-12-19; phases 4–6 not started. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on
@@ -139,7 +139,22 @@ Each phase ends with its tests green and a commit.
    - **Not built yet: real-session excerpts** (`sessions/`), pending §8
      question 3.
 3. **Agent proposer.** Run the loop over the workdir, parse the reply,
-   record usage. `--proposer agent|digest`.
+   record usage. `--proposer agent|digest`. ✅ **Built 2026-12-19** as
+   `--proposer-mode agent|digest` (`--proposer` already names the model;
+   default stays `digest` until phase 5). `improve/agent-propose.ts`: a
+   session rooted at the workdir, `explore` mode, 40-turn cap, 30-minute
+   backstop, questions declined, memory recall/extraction/consolidation off
+   for the run; the reply is the last assistant message, parsed by v1's
+   parser; usage summed from the rollout trace so `proposerCost` and the
+   budget are unchanged. `workdir/propose.ts` builds and writes
+   `<runDir>/workdir/` and calls it.
+   **Live check 2026-12-20** (MiniMax-M3, on the 2026-12-19 M3 trajectory
+   baseline, 23 search cases): 90 s, 21 turns, 57 tool calls — README,
+   ledger, system.md, then every indexed case.md and transcript, then 27
+   prior experiments — and 3 parsed candidates, 0 parse errors; 1.7M input
+   tokens (1.5M cache reads), about $0.16 at M3 prices. One candidate cited a
+   single case, which the existing static check (`checks.ts`, two pieces of
+   evidence) rejects before scoring.
 4. **Manifest + report.** Parse, validate (search ids only), and the
    predicted-vs-actual section.
 5. **Offline comparison** (`eval improve --compare-proposers <runDir>`):

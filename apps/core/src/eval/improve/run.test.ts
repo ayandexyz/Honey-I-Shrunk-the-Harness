@@ -72,6 +72,9 @@ function harness(over: {
     ledger: () => [],
     priorVariants: () => [],
     propose: async () => ({ candidates: over.candidates ?? [], errors: [], raw: "{}" }),
+    proposeAgent: async () => ({ candidates: over.candidates ?? [], errors: [], raw: "{}" }),
+    transcripts: async () => new Map(),
+    variantText: () => undefined,
     proposerCost: () => ("proposerCost" in over ? over.proposerCost : 0.2),
     runAb: async (o) => {
       h.abCalls.push(o);
@@ -374,4 +377,20 @@ test("the proposer never sees a held-out id, even in a hand-written ledger note"
   await runImprove(opts(), h.deps);
   assert.ok(seen.includes("<held-out case>"), seen);
   assert.ok(!seen.includes(id), seen);
+});
+
+test("--proposer-mode agent writes the workdir and proposes from it, not from the digest", async () => {
+  const h = harness({ candidates: [] });
+  let digest = 0;
+  let asked: { workdir: string; maxCandidates: number } | undefined;
+  h.deps.propose = async () => (digest++, { candidates: [], errors: [], raw: "{}" });
+  h.deps.proposeAgent = async (input) => ((asked = input), { candidates: [], errors: [], raw: "{}" });
+  await runImprove(opts({ proposerMode: "agent" }), h.deps);
+  assert.equal(digest, 0);
+  assert.deepEqual(asked, { workdir: "/run/workdir", maxCandidates: 4 });
+  assert.ok(h.files.has("/run/workdir/README.md"));
+  assert.ok([...h.files.keys()].some((f) => /^\/run\/workdir\/cases\/trajectory\/[^/]+\/case\.md$/.test(f)));
+  for (const id of HELD_OUT) {
+    for (const [f, c] of h.files) if (f.startsWith("/run/workdir/")) assert.ok(!f.includes(id) && !c.includes(id), `${id} in ${f}`);
+  }
 });

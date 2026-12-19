@@ -8,6 +8,7 @@
 // into system.md).
 // =============================================================================
 
+import type { SerializedMessage } from "../../session/store.js";
 import type { RolloutEvent } from "../../rollout/types.js";
 import type { AbOptions, AbReport } from "../ab-run.js";
 import type { ExperimentExtra, ExperimentRecord } from "../experiments.js";
@@ -21,6 +22,7 @@ import type { ProposeInput, ProposeResult } from "./propose.js";
 import { citableFrom, renderEvidence } from "./render.js";
 import { redactHeldOut, splitSuite, type SuiteSplit } from "./split.js";
 import { scoreCandidate, type CandidateOutcome } from "./score.js";
+import { proposeFromWorkdir } from "./workdir/propose.js";
 
 /** Slowest passing search cases shown to the proposer (the efficiency evidence). */
 export const SLOW_CASES = 5;
@@ -42,6 +44,13 @@ export interface ImproveOptions {
   variantDir: string;
   /** Absolute; evidence.md, proposer.txt, report.md. */
   runDir: string;
+  /**
+   * `digest` (v1, the default): one call over evidence.md. `agent`: a
+   * read-only agent over a workdir of full transcripts (spec
+   * 2026-12-19-agentic-proposer). The default moves once phase 5's
+   * comparison says it should.
+   */
+  proposerMode?: "digest" | "agent";
 }
 
 export interface ImproveDeps {
@@ -61,6 +70,11 @@ export interface ImproveDeps {
   ledger(): ExperimentRecord[];
   priorVariants(): string[];
   propose(input: Omit<ProposeInput, "complete">): Promise<ProposeResult>;
+  proposeAgent(input: { workdir: string; maxCandidates: number }): Promise<ProposeResult>;
+  /** Stored messages per session id; a missing session is simply absent. */
+  transcripts(sessionIds: readonly string[]): Promise<Map<string, SerializedMessage[]>>;
+  /** The candidate text an experiment ran, while its file still exists. */
+  variantText(record: ExperimentRecord): string | undefined;
   /** USD of the proposer call, undefined when unpriced. */
   proposerCost(result: ProposeResult): number | undefined;
   runAb(options: AbOptions): Promise<AbReport>;
@@ -153,7 +167,10 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
     hypothesis: redactHeldOut(r.hypothesis, heldOut),
     ...(r.note === undefined ? {} : { note: redactHeldOut(r.note, heldOut) }),
   }));
-  const proposed = await deps.propose({ systemMd, evidenceMd, ledger, maxCandidates: o.candidates });
+  const proposed =
+    o.proposerMode === "agent"
+      ? await proposeFromWorkdir(o, deps, baseline, splits, ledger, systemMd)
+      : await deps.propose({ systemMd, evidenceMd, ledger, maxCandidates: o.candidates });
   deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
   result.proposeErrors = proposed.errors;
   result.proposerCostUsd = deps.proposerCost(proposed);

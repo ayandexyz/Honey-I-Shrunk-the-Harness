@@ -9,6 +9,7 @@ interface EvalImproveArgs {
   suites: string[];
   model: string;
   proposer?: string;
+  proposerMode: "digest" | "agent";
   candidates: number;
   maxUsd?: number;
   maxTrials?: number;
@@ -36,6 +37,11 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
       .option("proposer", {
         type: "string",
         describe: "provider/model that writes the candidates (default: current.provider/model in config)",
+      })
+      .option("proposerMode", {
+        choices: ["digest", "agent"] as const,
+        default: "digest" as const,
+        describe: "digest: one call over a summary; agent: a read-only agent over full transcripts",
       })
       .option("candidates", { type: "number", default: 4 })
       // One of the two is required, as `freecode night` requires a limit: an
@@ -92,6 +98,7 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
           runId,
           variantDir: path.join(evalsDir(), "prompt-variants", "auto"),
           runDir,
+          proposerMode: argv.proposerMode,
         },
         deps,
       );

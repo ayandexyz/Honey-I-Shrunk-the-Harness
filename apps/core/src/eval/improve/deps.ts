@@ -13,9 +13,11 @@ import { loadSessionEvents } from "../../rollout/history.js";
 import { runAb } from "../ab-run.js";
 import { saveAbReport } from "../ab-artifacts.js";
 import { evalRoot, evalsDir, loadSuite } from "../dataset.js";
-import { loadExperiments, recordExperiment } from "../experiments.js";
+import { loadExperiments, recordExperiment, type ExperimentRecord } from "../experiments.js";
+import { createSessionStore, type SerializedMessage } from "../../session/store.js";
 import { loadQuarantine } from "../quarantine.js";
 import { runBaseline } from "./baseline.js";
+import { agentPropose } from "./agent-propose.js";
 import { propose, providerComplete } from "./propose.js";
 import { loadRegressionSet } from "./regression.js";
 import type { ImproveDeps } from "./run.js";
@@ -34,19 +36,20 @@ export function systemMdPath(): string {
   return path.join(evalRoot(), "apps", "core", "src", "session", "prompt", "system.md");
 }
 
-/** Every variant file the ledger has already run, read back for the duplicate check. */
-function priorVariants(): string[] {
+/** The prompt files one side of an experiment ran with, read back while they still exist. */
+function sideTexts(side: Record<string, unknown> | undefined): string[] {
   const out: string[] = [];
-  for (const r of loadExperiments()) {
-    for (const side of Object.values(r.sides ?? {})) {
-      for (const [k, v] of Object.entries(side)) {
-        if (!/SYSTEM_FILE$/.test(k) || typeof v !== "string") continue;
-        const file = path.resolve(evalRoot(), v);
-        if (fs.existsSync(file)) out.push(fs.readFileSync(file, "utf-8"));
-      }
-    }
+  for (const [k, v] of Object.entries(side ?? {})) {
+    if (!/SYSTEM_FILE$/.test(k) || typeof v !== "string") continue;
+    const file = path.resolve(evalRoot(), v);
+    if (fs.existsSync(file)) out.push(fs.readFileSync(file, "utf-8"));
   }
   return out;
+}
+
+/** Every variant file the ledger has already run, read back for the duplicate check. */
+function priorVariants(): string[] {
+  return loadExperiments().flatMap((r) => Object.values(r.sides ?? {}).flatMap(sideTexts));
 }
 
 /** Every case's opening prompt, across every suite in `evals/`. */
@@ -84,6 +87,20 @@ export function defaultDeps(proposer: string): ImproveDeps {
       await initProviders();
       return propose({ ...input, complete: providerComplete(p.provider, p.model) });
     },
+    proposeAgent: async (input) => {
+      await initProviders();
+      return agentPropose({ ...input, provider: p.provider, model: p.model });
+    },
+    transcripts: async (ids) => {
+      const store = await createSessionStore(path.join(os.homedir(), ".freecode"));
+      const out = new Map<string, SerializedMessage[]>();
+      for (const id of ids) {
+        const messages = await store.getMessages(id).catch(() => []);
+        if (messages.length) out.set(id, messages);
+      }
+      return out;
+    },
+    variantText: (r: ExperimentRecord) => sideTexts(r.sides?.candidate)[0],
     // A call through a subscription login has no price (`priceUsd` returns
     // undefined for "oauth"); without the auth mode it was priced at API rates.
     proposerCost: (r) =>
