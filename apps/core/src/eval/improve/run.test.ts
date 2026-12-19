@@ -364,3 +364,14 @@ test("the baseline is saved with each trial's session, even when the run stops r
   assert.deepEqual(saved.suites.map((s) => s.suite), ["trajectory"]);
   assert.ok(saved.suites[0].cases.length > 0 && saved.suites[0].results.every((r) => r.trials.length === 3));
 });
+
+test("the proposer never sees a held-out id, even in a hand-written ledger note", async () => {
+  const h = harness({ candidates: [] });
+  const id = HELD_OUT[0];
+  h.deps.ledger = () => [{ id: "x", hypothesis: `fixes ${id}`, note: `regressed ${id}`, verdict: "rejected" } as never];
+  let seen = "";
+  h.deps.propose = async (input) => ((seen = JSON.stringify(input.ledger)), { candidates: [], errors: [], raw: "{}" });
+  await runImprove(opts(), h.deps);
+  assert.ok(seen.includes("<held-out case>"), seen);
+  assert.ok(!seen.includes(id), seen);
+});

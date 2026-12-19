@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitSide, splitSuite } from "./split.js";
+import { redactHeldOut, splitSide, splitSuite } from "./split.js";
 
 const ids = Array.from({ length: 600 }, (_, i) => `case-${i}`);
 
@@ -43,4 +43,13 @@ test("only search cases are guarded; a listed held-out or quarantined case is ig
   const [s, h] = [all.search[0], all.heldOut[0]];
   const split = splitSuite("coding", ids, new Set(["case-3"]), new Set([`coding/${s}`, `coding/${h}`, "coding/case-3", `trajectory/${all.search[1]}`]));
   assert.deepEqual(split.guarded, s === "case-3" ? [] : [s]);
+});
+
+test("held-out ids are redacted as whole ids, not as substrings", () => {
+  const heldOut = new Set(["greeting-uses-no-tools"]);
+  const text = "regressed greeting-uses-no-tools (2/3); greeting-uses-no-tools-v2 and my-greeting-uses-no-tools unchanged";
+  assert.equal(
+    redactHeldOut(text, heldOut),
+    "regressed <held-out case> (2/3); greeting-uses-no-tools-v2 and my-greeting-uses-no-tools unchanged",
+  );
 });

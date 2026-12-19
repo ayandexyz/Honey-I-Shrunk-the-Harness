@@ -19,7 +19,7 @@ import type { CaseText } from "./checks.js";
 import { caseEvidence, sessionSignals, slowCaseEvidence, type CaseEvidence } from "./evidence.js";
 import type { ProposeInput, ProposeResult } from "./propose.js";
 import { citableFrom, renderEvidence } from "./render.js";
-import { splitSuite, type SuiteSplit } from "./split.js";
+import { redactHeldOut, splitSuite, type SuiteSplit } from "./split.js";
 import { scoreCandidate, type CandidateOutcome } from "./score.js";
 
 /** Slowest passing search cases shown to the proposer (the efficiency evidence). */
@@ -147,7 +147,13 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
   deps.writeFile(`${o.runDir}/evidence.md`, evidenceMd);
 
   const systemMd = deps.systemMd();
-  const proposed = await deps.propose({ systemMd, evidenceMd, ledger: deps.ledger(), maxCandidates: o.candidates });
+  const heldOut = new Set(splits.flatMap((s) => s.heldOut));
+  const ledger = deps.ledger().map((r) => ({
+    ...r,
+    hypothesis: redactHeldOut(r.hypothesis, heldOut),
+    ...(r.note === undefined ? {} : { note: redactHeldOut(r.note, heldOut) }),
+  }));
+  const proposed = await deps.propose({ systemMd, evidenceMd, ledger, maxCandidates: o.candidates });
   deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
   result.proposeErrors = proposed.errors;
   result.proposerCostUsd = deps.proposerCost(proposed);

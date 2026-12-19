@@ -58,3 +58,17 @@ export function splitSuite(
   out.guarded = out.search.filter((id) => mustNotRegress.has(`${suite}/${id}`));
   return out;
 }
+
+/**
+ * `text` with every held-out case id replaced. Hand-written ledger notes
+ * predate the split and name cases freely (`2026-09-20-trajectory-2` names
+ * one); the proposer reads them, so they pass through this first.
+ */
+export function redactHeldOut(text: string, heldOut: ReadonlySet<string>): string {
+  let out = text;
+  for (const id of heldOut) {
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "g"), "<held-out case>");
+  }
+  return out;
+}
