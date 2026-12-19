@@ -25,6 +25,7 @@ import { judgeStage, type Stage, type StageVerdict } from "./acceptance.js";
 import type { Candidate } from "./candidate.js";
 import { checkCandidate, type CheckContext } from "./checks.js";
 import type { ImproveDeps, ImproveOptions, ImproveResult } from "./run.js";
+import type { CaseMove } from "./manifest.js";
 import type { SuiteSplit } from "./split.js";
 import { buildVariant, variantEnv } from "./variant.js";
 
@@ -38,6 +39,8 @@ export interface CandidateOutcome {
   variantPath?: string;
   search?: StageVerdict;
   heldOut?: StageVerdict;
+  /** Per search case, what the verdict read (a confirmation re-run replaces the 3-trial row). */
+  searchMoves?: CaseMove[];
   /** Undefined once any of its spend was unpriced. */
   spentUsd?: number;
   trials: number;
@@ -136,11 +139,17 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
     out.trials += trials;
     out.spentUsd = out.spentUsd === undefined || spent === undefined ? undefined : out.spentUsd + spent;
     budget.charge(trials, spent, estimate);
-    return { verdict, spent };
+    return { verdict, spent, judged };
   };
 
   const search = await runStage("search", p.searchUsd);
   out.search = search.verdict;
+  out.searchMoves = search.judged.flatMap((r) =>
+    r.cases.map((c) => {
+      const side = (s: "baseline" | "candidate") => ({ passed: (c.comparable?.[s] ?? c[s]).passed, turns: (c.comparable?.[s] ?? c[s]).turns });
+      return { suite: r.suite, id: c.id, baseline: side("baseline"), candidate: side("candidate") };
+    }),
+  );
   let note: string;
   if (!search.verdict.pass) {
     out.status = "rejected";

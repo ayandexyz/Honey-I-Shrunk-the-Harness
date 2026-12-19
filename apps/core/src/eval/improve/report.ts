@@ -8,6 +8,7 @@
 // =============================================================================
 
 import type { StageVerdict } from "./acceptance.js";
+import { checkManifest, renderManifest } from "./manifest.js";
 import type { ImproveResult } from "./run.js";
 import type { CandidateOutcome } from "./score.js";
 
@@ -32,6 +33,7 @@ function candidateBlock(o: CandidateOutcome): string {
     ...(o.variantPath ? [`- variant: \`${o.variantPath}\``] : []),
     stageLine("search", o.search),
     stageLine("held-out", o.heldOut),
+    ...(c.manifest ? renderManifest(c.manifest, o.searchMoves && checkManifest(c.manifest, o.searchMoves)) : []),
     `- spent: ${o.trials} trials, ${usd(o.spentUsd)}`,
     "",
     "```",

@@ -23,6 +23,7 @@ import { citableFrom, renderEvidence } from "./render.js";
 import { redactHeldOut, splitSuite, type SuiteSplit } from "./split.js";
 import { scoreCandidate, type CandidateOutcome } from "./score.js";
 import { proposeFromWorkdir } from "./workdir/propose.js";
+import { settleManifests } from "./manifest.js";
 
 /** Slowest passing search cases shown to the proposer (the efficiency evidence). */
 export const SLOW_CASES = 5;
@@ -172,7 +173,8 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
       ? await proposeFromWorkdir(o, deps, baseline, splits, ledger, systemMd)
       : await deps.propose({ systemMd, evidenceMd, ledger, maxCandidates: o.candidates });
   deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
-  result.proposeErrors = proposed.errors;
+  const searchIds = new Set(splits.flatMap((s) => s.search));
+  result.proposeErrors = [...proposed.errors, ...settleManifests(proposed.candidates, searchIds, proposed.read)];
   result.proposerCostUsd = deps.proposerCost(proposed);
   budget.charge(0, result.proposerCostUsd);
   if (result.proposerCostUsd === undefined && o.maxUsd !== undefined) {

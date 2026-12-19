@@ -12,6 +12,7 @@ import { getProvider, type ProviderId } from "../../providers/index.js";
 import type { ExecuteUsage } from "../../providers/types.js";
 import type { ExperimentRecord } from "../experiments.js";
 import type { Candidate } from "./candidate.js";
+import { parseManifest } from "./manifest.js";
 import { buildProposerPrompt, PROPOSER_SYSTEM } from "./propose-prompt.js";
 
 /** Thinking counts against the cap; a cut-off JSON array parses to nothing. */
@@ -37,6 +38,8 @@ export interface ProposeResult {
   raw: string;
   usage?: ExecuteUsage;
   model?: string;
+  /** Workdir paths the agentic proposer's `read` calls opened. */
+  read?: string[];
 }
 
 export function providerComplete(provider: string, model: string): Complete {
@@ -85,7 +88,12 @@ export function parseCandidates(raw: string, max: number): { candidates: Candida
   list.forEach((v, i) => {
     const c = toCandidate(v);
     if (typeof c === "string") errors.push(`candidate ${i + 1}: ${c}`);
-    else if (candidates.length < max) candidates.push(c);
+    else if (candidates.length < max) {
+      const m = (v as { manifest?: unknown }).manifest;
+      const manifest = m === undefined ? undefined : parseManifest(m);
+      if (typeof manifest === "string") errors.push(`candidate ${i + 1}: ${manifest}, kept without it`);
+      candidates.push(manifest && typeof manifest !== "string" ? { ...c, manifest } : c);
+    }
     else errors.push(`candidate ${i + 1}: over the limit of ${max}`);
   });
   return { candidates, errors };

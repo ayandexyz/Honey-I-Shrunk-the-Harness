@@ -111,11 +111,17 @@ export async function agentPropose(input: AgentProposeInput): Promise<ProposeRes
   const raw = finalReply(await store.getMessages(sessionId));
   const recorded = loadSessionEvents(sessionId);
   const spans = recorded ? buildTrace(sessionId, recorded.events).modelSpans : [];
+  const read = (recorded?.events ?? []).flatMap((e) => {
+    if (e.type !== "function.call" || e.tool !== "read") return [];
+    const file = e.args?.filePath ?? e.args?.file_path;
+    return typeof file === "string" ? [path.relative(input.workdir, path.resolve(input.workdir, file))] : [];
+  });
   const sum = (k: "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens") =>
     spans.reduce((n, s) => n + (s[k] ?? 0), 0);
   return {
     ...parseCandidates(raw, input.maxCandidates),
     raw,
+    read,
     sessionId,
     model: input.model,
     usage: {

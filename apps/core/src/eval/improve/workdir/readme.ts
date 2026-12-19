@@ -26,5 +26,13 @@ export function renderReadme(o: { rules: string; index: readonly CaseIndexRow[];
     ...(o.cut.length ? [`## Left out for size\n\n${o.cut.map((p) => `- ${p}`).join("\n")}`] : []),
     "## Rules and reply format",
     o.rules,
+    "## Manifest",
+    [
+      "Every change carries a \"manifest\" object INSIDE its own candidate object, as its last field. The whole reply has this shape:",
+      '{"candidates":[{"hypothesis":"…","pattern":"…","evidence":["case:<id>","case:<id>"],"kind":"append","text":"…","manifest":{"rootCause":"one sentence","targets":["case:<id>"],"atRisk":["case:<id>"],"readFiles":["cases/<suite>/<id>/trial-<n>.md"]}}]}',
+      "- targets: cases you predict it fixes or makes faster. atRisk: cases it might break. Only case ids that appear in this directory.",
+      "- readFiles: the files your proposal rests on. Cite only files you actually read.",
+      "Your predictions are checked against the results and reported. They never decide whether a change is kept, so predict honestly.",
+    ].join("\n"),
   ].join("\n\n");
 }

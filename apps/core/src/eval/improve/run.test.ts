@@ -394,3 +394,11 @@ test("--proposer-mode agent writes the workdir and proposes from it, not from th
     for (const [f, c] of h.files) if (f.startsWith("/run/workdir/")) assert.ok(!f.includes(id) && !c.includes(id), `${id} in ${f}`);
   }
 });
+
+test("the report checks a manifest's predictions against the search stage", async () => {
+  const c = { ...candidate("Read before editing."), manifest: { rootCause: "skips the named file", targets: [SEARCH[0], SEARCH[2]], atRisk: [], readFiles: [] } };
+  const h = harness({ candidates: [c], ab: winning((id) => abCase(id, { passed: 3 }, { passed: 3 })) });
+  const r = await runImprove(opts(), h.deps);
+  assert.deepEqual(r.outcomes[0].searchMoves?.length, SEARCH.length);
+  assert.match(renderReport(r), new RegExp(`targets hit 1/2 \\(${SEARCH[0]}\\)`));
+});

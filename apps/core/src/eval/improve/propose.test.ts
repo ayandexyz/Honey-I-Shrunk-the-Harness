@@ -88,3 +88,15 @@ test("propose sends the evidence and returns usage alongside the parse", async (
   assert.equal(result.candidates.length, 1);
   assert.equal(result.usage?.inputTokens, 10);
 });
+
+test("a manifest rides on its candidate; a malformed one is dropped and the candidate kept", () => {
+  const base = { hypothesis: "h", pattern: "p", evidence: ["case:a", "case:b"], kind: "append", text: "t" };
+  const { candidates, errors } = parseCandidates(
+    JSON.stringify({ candidates: [{ ...base, manifest: { rootCause: "r", targets: ["case:a"] } }, { ...base, manifest: { targets: [] } }] }),
+    4,
+  );
+  assert.equal(candidates.length, 2);
+  assert.deepEqual(candidates[0].manifest?.targets, ["a"]);
+  assert.equal(candidates[1].manifest, undefined);
+  assert.deepEqual(errors, ["candidate 2: manifest without rootCause, kept without it"]);
+});

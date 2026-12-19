@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Phases 1–3 built 2026-12-19; phases 4–6 not started. Branch `feat/self-improvement-m2`
+**Status:** plan, 2026-12-19. Phases 1–4 built 2026-12-19/20; phases 5–6 not started. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on
@@ -156,7 +156,20 @@ Each phase ends with its tests green and a commit.
    single case, which the existing static check (`checks.ts`, two pieces of
    evidence) rejects before scoring.
 4. **Manifest + report.** Parse, validate (search ids only), and the
-   predicted-vs-actual section.
+   predicted-vs-actual section. ✅ **Built 2026-12-20** (`improve/manifest.ts`).
+   A malformed manifest is dropped with a note and the candidate kept; ids
+   outside the search split are dropped and only COUNTED in the report
+   (a guessed name could be a held-out one); `readFiles` the agent's `read`
+   calls never opened are flagged. `CandidateOutcome.searchMoves` keeps the
+   judged search rows (a confirmation re-run's replace the 3-trial ones), and
+   the report prints targets hit / missed and losses foreseen / not foreseen.
+   Static checks still read `text` only, so a manifest's case ids never trip
+   the no-quoting rule. **Live finding:** told to put the manifest "beside
+   its other fields", MiniMax-M3 closed the candidate list and wrote it at
+   the top level, and the whole reply failed to parse. Showing the complete
+   reply shape with the manifest inside each candidate fixed it: next run,
+   0 parse errors, 3/3 manifests, all ids in the search split, every cited
+   file actually read (92 s, 40 reads).
 5. **Offline comparison** (`eval improve --compare-proposers <runDir>`):
    on one frozen `baseline.json`, run both proposers N times each, no trials.
    Count distinct failing/slow cases cited and the §4.4 static-check pass
