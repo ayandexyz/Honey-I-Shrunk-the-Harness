@@ -16,17 +16,11 @@ import type { EvalCase } from "../types.js";
 import { BASELINE_FILE, baselineRecord, type BaselineRun } from "./baseline.js";
 import { Budget } from "./budget.js";
 import type { Candidate } from "./candidate.js";
-import type { CaseText } from "./checks.js";
-import { caseEvidence, sessionSignals, slowCaseEvidence, type CaseEvidence } from "./evidence.js";
+import { checkContextFor, gatherEvidence, proposeCandidates } from "./prepare.js";
 import type { ProposeInput, ProposeResult } from "./propose.js";
-import { citableFrom, renderEvidence } from "./render.js";
-import { redactHeldOut, splitSuite, type SuiteSplit } from "./split.js";
+import { renderEvidence } from "./render.js";
+import { splitSuite, type SuiteSplit } from "./split.js";
 import { scoreCandidate, type CandidateOutcome } from "./score.js";
-import { proposeFromWorkdir } from "./workdir/propose.js";
-import { settleManifests } from "./manifest.js";
-
-/** Slowest passing search cases shown to the proposer (the efficiency evidence). */
-export const SLOW_CASES = 5;
 
 export interface ImproveOptions {
   suites: string[];
@@ -133,60 +127,29 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
     return stop("baseline cost unknown (unpriced trials): --max-usd cannot be kept; use --max-trials");
   }
 
-  const failing: CaseEvidence[] = [];
-  const passing: string[] = [];
-  const slow: CaseEvidence[] = [];
-  for (const b of baseline.suites) {
-    for (const r of b.results) {
-      const kase = b.cases.find((c) => c.id === r.id)!;
-      const ev = caseEvidence(b.suite, kase, r, deps.loadEvents);
-      if (ev) failing.push(ev);
-      else passing.push(r.id);
-      const s = ev ? null : slowCaseEvidence(b.suite, kase, r, deps.loadEvents);
-      if (s) slow.push(s);
-    }
-  }
-  slow.sort((a, b) => b.meanTurns - a.meanTurns).splice(SLOW_CASES);
-  result.failing = failing.length;
-  result.slow = slow.length;
+  const input = gatherEvidence(baseline, deps, o.sinceDays);
+  result.failing = input.failing.length;
+  result.slow = input.slow.length;
 
   // With every case passing, a candidate can still win on turns (§6), so
   // the run only stops when there is nothing at all to propose from.
-  const sessions = deps.realSessions(o.sinceDays);
-  const signals = sessionSignals(sessions);
-  if (failing.length === 0 && slow.length === 0 && signals.length === 0) {
+  if (input.failing.length === 0 && input.slow.length === 0 && input.signals.length === 0) {
     return stop("no failing or slow case and no session signal: nothing to propose from");
   }
-  const input = { failing, passing, slow, signals, sessionCount: sessions.length, sinceDays: o.sinceDays };
   const evidenceMd = renderEvidence(input);
   deps.writeFile(`${o.runDir}/evidence.md`, evidenceMd);
 
   const systemMd = deps.systemMd();
-  const heldOut = new Set(splits.flatMap((s) => s.heldOut));
-  const ledger = deps.ledger().map((r) => ({
-    ...r,
-    hypothesis: redactHeldOut(r.hypothesis, heldOut),
-    ...(r.note === undefined ? {} : { note: redactHeldOut(r.note, heldOut) }),
-  }));
-  const proposed =
-    o.proposerMode === "agent"
-      ? await proposeFromWorkdir(o, deps, baseline, splits, ledger, systemMd)
-      : await deps.propose({ systemMd, evidenceMd, ledger, maxCandidates: o.candidates });
+  const proposed = await proposeCandidates(o, deps, baseline, splits, evidenceMd, systemMd);
   deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
-  const searchIds = new Set(splits.flatMap((s) => s.search));
-  result.proposeErrors = [...proposed.errors, ...settleManifests(proposed.candidates, searchIds, proposed.read)];
+  result.proposeErrors = proposed.errors;
   result.proposerCostUsd = deps.proposerCost(proposed);
   budget.charge(0, result.proposerCostUsd);
   if (result.proposerCostUsd === undefined && o.maxUsd !== undefined) {
     return stop("proposer cost unknown (unpriced model): --max-usd cannot be kept");
   }
 
-  const allCases: CaseText[] = [...cases.values()].flat().map((c) => ({
-    id: c.id,
-    texts: [c.prompt, ...(c.followUps ?? []), ...(c.sessions ?? []), ...(c.sessionFollowUps ?? []).flat()],
-    files: Object.keys(c.files ?? {}),
-  }));
-  const ctx = { cases: allCases, citable: citableFrom(input), systemMd, priorVariants: deps.priorVariants() };
+  const ctx = checkContextFor(cases.values(), input, systemMd, deps);
   const projection = {
     searchUsd: baseline.costUsd === undefined ? undefined : 2 * baseline.costUsd,
     searchTrials: 2 * baselineTrials,

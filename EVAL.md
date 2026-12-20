@@ -305,6 +305,7 @@ variant file in `evals/prompt-variants/auto/`; losers are recorded as
 | --- | --- |
 | `--model` | required; the model candidates are scored on |
 | `--proposer` | who writes candidates; default `current.provider/model` |
+| `--proposer-mode digest\|agent` | `digest` (default): one call over `evidence.md`. `agent`: a read-only agent over a workdir of full transcripts (spec `2026-12-19-agentic-proposer.md`) |
 | `--max-usd` | spend limit, checked before every stage against measured spend; needs priced models |
 | `--max-trials` | trial limit, exact; the one to use on a subscription login (no prices). One of the two is required. On unpriced sides the +10% rule compares tokens |
 | `--candidates N` | at most N proposals (default 4) |
@@ -316,6 +317,20 @@ variant file in `evals/prompt-variants/auto/`; losers are recorded as
 A stage runs suite by suite in the order given and stops at the first
 verdict more cases cannot undo (lost trial, majority flip, a case down by more
 than one), so list the cheaper suite first.
+
+**Compare the two proposers without trials** (spec `2026-12-19-agentic-proposer.md` §6 phase 5):
+
+```bash
+pnpm eval improve --compare-proposers ~/.freecode/improve/<dir> \
+  --from-ab ~/.freecode/eval-ab/<trajectory>.json ~/.freecode/eval-ab/<coding>.json \
+  --proposer minimax/MiniMax-M4 --runs 3
+```
+
+Runs `digest` and `agent` `--runs` times each on `<dir>/baseline.json`
+(written by every `eval improve` run, or frozen once from saved `eval ab`
+reports' baseline side with `--from-ab`; never overwritten) and reports cases
+cited and static-check pass rate per mode in `<dir>/compare/report.md`. Costs
+proposer calls only: nothing is scored or recorded in the ledger.
 
 `freecode eval split <suite..>` (free) prints the search / held-out split.
 The baseline run never writes `eval_runs.jsonl`, so it cannot move the gate's

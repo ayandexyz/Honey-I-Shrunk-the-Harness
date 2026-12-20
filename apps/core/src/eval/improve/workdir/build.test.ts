@@ -52,7 +52,7 @@ test("a failing case gets every failed trial plus one pass for contrast", () => 
   assert.match(w.files.get("cases/trajectory/a/trial-3.md")!, /# Trial 3: failed in 6 turns[\s\S]*said in s3/);
   assert.match(w.files.get("cases/trajectory/a/case.md")!, /"expectTool": "grep"/);
   assert.doesNotMatch(w.files.get("cases/trajectory/a/case.md")!, /needs a model/, "suite bookkeeping stays out");
-  assert.match(w.files.get("README.md")!, /\| cases\/trajectory\/a \| failing \| 1\/3 \| 4\.3 \|[\s\S]*RULES/);
+  assert.match(w.files.get("README.md")!, /\| cases\/trajectory\/a \| case:a \| failing \| 1\/3 \| 4\.3 \|[\s\S]*RULES/);
 });
 
 test("the slowest passing cases come with their longest trial only", () => {
@@ -62,6 +62,7 @@ test("the slowest passing cases come with their longest trial only", () => {
   ]);
   const w = buildWorkdir(input(cases));
   assert.deepEqual(w.index.map((r) => r.path), ["p6", "p5", "p4", "p3", "p2"].map((id) => `cases/trajectory/${id}`));
+  assert.match(w.files.get("README.md")!, /\| cases\/trajectory\/p6 \| case:p6 \|/, "the README says how to cite a case");
   assert.ok(w.files.has("cases/trajectory/p6/trial-2.md"));
   assert.ok(!w.files.has("cases/trajectory/p6/trial-1.md"));
 });

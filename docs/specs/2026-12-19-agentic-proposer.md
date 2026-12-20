@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Phases 1–4 built 2026-12-19/20; phases 5–6 not started. Branch `feat/self-improvement-m2`
+**Status:** plan, 2026-12-19. Phases 1–5 built 2026-12-19/20; phase 6 not started. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on
@@ -173,7 +173,41 @@ Each phase ends with its tests green and a commit.
 5. **Offline comparison** (`eval improve --compare-proposers <runDir>`):
    on one frozen `baseline.json`, run both proposers N times each, no trials.
    Count distinct failing/slow cases cited and the §4.4 static-check pass
-   rate. Costs proposer calls only.
+   rate. Costs proposer calls only. ✅ **Built 2026-12-20**
+   (`improve/compare.ts`; the evidence → propose → check-context steps moved
+   from `run.ts` to `improve/prepare.ts`, so both paths share them). Modes run
+   interleaved (digest 1, agent 1, digest 2, …) so a provider slowdown hits
+   both; a proposer that throws is an attempt that cited nothing. "Cited" is
+   the distinct `case:` labels of failing or slow cases across an attempt's
+   candidates, whether or not they pass the checks. Output under
+   `<runDir>/compare/` (`report.md`, `evidence.md`, one dir per attempt).
+   `--from-ab <report.json..>` freezes `baseline.json` from saved `eval ab`
+   reports' baseline side (search cases only, cases from the suite as it is
+   now), so no trials are paid for; an existing `baseline.json` is never
+   overwritten.
+   **Live finding:** the first agent attempt's 4 candidates all failed the
+   static checks: the README's case index showed folder paths, so the agent
+   cited `case:trajectory/<id>`, which is not a label the checks know. A live
+   `--proposer-mode agent` run had the same bug. Fixed both ways: the index
+   has a "cite as" column, and `parseAgentReply` / the manifest parser strip
+   a `<suite>/` prefix (case ids never contain `/`).
+   **Result 2026-12-20** (`~/.freecode/improve/compare-2026-12-20-m3/`):
+   baseline frozen from the 2026-12-19 MiniMax-M3 A/B pair
+   (`2026-12-19-trajectory-1` / `-coding-1` baseline side, before rule 1
+   was in `system.md`, while the proposers read the current one), 11 failing
+   or slow cases shown; proposer MiniMax-M4, 3 runs each.
+
+   | mode | cases cited per attempt | union | pass checks | cost |
+   |---|---|---|---|---|
+   | digest | 9, 8, 8 (mean 8.3) | 11/11 | 12/12 | $0.04 |
+   | agent | 7, 10, 7 (mean 8.0) | 10/11 | 9/9 | $0.57 |
+
+   **Phase 5 exit not met** (8.0 is not more than 8.3; checks tie at 100%).
+   Read with care: with 11 cases on show the count is near its ceiling, and
+   the digest has every case in one file, so citing many is cheap for it.
+   The count measures breadth of citation, not whether the cited cases
+   explain the rule. The agent proposed 3 candidates each time against a
+   cap of 4, at 14× the cost.
 6. **One live run** with `--proposer agent`.
 
 ## 7. Exit (roadmap M1)

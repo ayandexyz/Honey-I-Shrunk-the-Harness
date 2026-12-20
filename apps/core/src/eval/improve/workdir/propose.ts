@@ -17,7 +17,7 @@ import { buildWorkdir } from "./build.js";
 export const WORKDIR_DIR = "workdir";
 
 export async function proposeFromWorkdir(
-  o: ImproveOptions,
+  o: Pick<ImproveOptions, "model" | "trials" | "runDir" | "candidates">,
   deps: ImproveDeps,
   baseline: BaselineRun,
   splits: readonly SuiteSplit[],

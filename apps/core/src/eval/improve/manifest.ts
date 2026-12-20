@@ -36,7 +36,9 @@ export interface ManifestCheck {
 }
 
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
-const caseId = (label: string) => label.trim().replace(/^case:/, "");
+/** `case:<id>`, also from `case:<suite>/<id>` (the workdir's folder path); ids never contain "/". */
+export const caseLabel = (label: string) => label.trim().replace(/^case:[^/\s]+\//, "case:");
+const caseId = (label: string) => caseLabel(label).replace(/^case:/, "");
 
 /** The manifest, or a reason it was left off. Never fails the candidate itself. */
 export function parseManifest(v: unknown): Manifest | string {

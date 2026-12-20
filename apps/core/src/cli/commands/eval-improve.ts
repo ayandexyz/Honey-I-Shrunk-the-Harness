@@ -6,8 +6,11 @@ import type { CommandModule } from "yargs";
 // Spec: docs/specs/2026-12-06-self-improving-harness.md
 
 interface EvalImproveArgs {
-  suites: string[];
-  model: string;
+  suites?: string[];
+  model?: string;
+  compareProposers?: string;
+  fromAb?: string[];
+  runs: number;
   proposer?: string;
   proposerMode: "digest" | "agent";
   candidates: number;
@@ -24,16 +27,23 @@ const red = "\x1b[31m";
 const reset = "\x1b[0m";
 
 export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
-  command: "improve <suites..>",
+  command: "improve [suites..]",
   describe: "Propose and score system-prompt changes (paid; read EVAL.md)",
   builder: (yargs) =>
     yargs
-      .positional("suites", { type: "string", array: true, demandOption: true })
-      .option("model", {
+      .positional("suites", { type: "string", array: true })
+      .option("model", { type: "string", describe: "provider/model the candidates are scored on" })
+      // Phase 5 of spec 2026-12-19-agentic-proposer: proposer calls only, no trials.
+      .option("compareProposers", {
         type: "string",
-        demandOption: true,
-        describe: "provider/model the candidates are scored on",
+        describe: "run dir holding baseline.json: run both proposer modes on it --runs times each, score nothing",
       })
+      .option("fromAb", {
+        type: "string",
+        array: true,
+        describe: "with --compare-proposers: freeze baseline.json from these eval ab reports' baseline side",
+      })
+      .option("runs", { type: "number", default: 3, describe: "attempts per proposer mode for --compare-proposers" })
       .option("proposer", {
         type: "string",
         describe: "provider/model that writes the candidates (default: current.provider/model in config)",
@@ -73,6 +83,12 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
       const proposer =
         argv.proposer ?? (current?.provider && current.model ? `${current.provider}/${current.model}` : undefined);
       if (!proposer) throw new Error("no proposer: pass --proposer provider/model");
+      if (argv.compareProposers) {
+        await compare(argv, proposer, path.resolve(argv.compareProposers));
+        inhibitor.release();
+        return;
+      }
+      if (!argv.suites?.length || !argv.model) throw new Error("pass suites and --model (or --compare-proposers <runDir>)");
       if (argv.maxUsd === undefined && argv.maxTrials === undefined) {
         throw new Error("set a limit: --max-usd (priced models) or --max-trials (subscription logins)");
       }
@@ -114,3 +130,35 @@ export const evalImproveCommand: CommandModule<object, EvalImproveArgs> = {
     inhibitor.release();
   },
 };
+
+async function compare(argv: EvalImproveArgs, proposer: string, runDir: string): Promise<void> {
+  const fs = await import("fs");
+  const path = await import("path");
+  const { defaultDeps } = await import("../../eval/improve/deps.js");
+  const { BASELINE_FILE, baselineFromAb, loadBaselineRecord } = await import("../../eval/improve/baseline.js");
+  const { compareProposers, renderCompare } = await import("../../eval/improve/compare.js");
+  const { splitSide } = await import("../../eval/improve/split.js");
+  const { loadSuite } = await import("../../eval/dataset.js");
+  if (!(argv.runs >= 1)) throw new Error("--runs must be 1 or more");
+
+  const deps = defaultDeps(proposer);
+  const file = path.join(runDir, BASELINE_FILE);
+  if (argv.fromAb?.length) {
+    if (fs.existsSync(file)) throw new Error(`${file} exists: a frozen baseline is never overwritten`);
+    const reports = argv.fromAb.map((f) => JSON.parse(fs.readFileSync(f, "utf-8")));
+    const record = baselineFromAb(reports, loadSuite, (suite, id) => splitSide(suite, id) === "search");
+    deps.writeFile(file, JSON.stringify(record));
+    console.error(`${dim}froze ${file} from ${reports.length} report(s), ${record.model}${reset}`);
+  }
+  const baseline = loadBaselineRecord(file);
+  const result = await compareProposers(
+    { runDir, runs: argv.runs, candidates: argv.candidates, sinceDays: argv.since },
+    baseline,
+    deps,
+  );
+  const report = renderCompare(result, baseline, proposer);
+  const out = path.join(runDir, "compare", "report.md");
+  deps.writeFile(out, report);
+  console.log(report);
+  console.log(`${dim}report: ${out}${reset}`);
+}

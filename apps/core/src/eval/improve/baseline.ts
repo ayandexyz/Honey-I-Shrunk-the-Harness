@@ -13,6 +13,7 @@ import { withInfraRetry } from "../ab.js";
 import { waitBeforeRetry } from "../ab-run.js";
 import { loadSuite } from "../dataset.js";
 import { initRunner, runTrial, shutdownRunner } from "../runner.js";
+import type { AbReport } from "../ab-run.js";
 import type { CaseResult, EvalCase, TrialResult } from "../types.js";
 
 export interface BaselineSuite {
@@ -63,6 +64,56 @@ export function loadBaselineRecord(file: string): BaselineRecord {
   return parsed as BaselineRecord;
 }
 
+/** Majority-of-N, as `runBaseline` folds a case. */
+function caseResult(id: string, runs: TrialResult[]): CaseResult {
+  const passed = runs.filter((t) => t.passed).length;
+  return { id, trials: runs, passed: passed * 2 > runs.length, consistent: passed === runs.length, quarantined: false };
+}
+
+/**
+ * A baseline record from the baseline side of saved `eval ab` reports, for
+ * replaying a proposer without paying for trials again (spec
+ * 2026-12-19-agentic-proposer §6 phase 5). Search cases only, so nothing
+ * held-out reaches a proposer. Cases come from the suite as it is now, since
+ * an A/B report does not store them; a case edited since is the cost of
+ * reusing old trials.
+ */
+export function baselineFromAb(
+  reports: readonly AbReport[],
+  loadCases: (suite: string) => EvalCase[],
+  isSearch: (suite: string, id: string) => boolean,
+): BaselineRecord {
+  const suites: BaselineSuite[] = [];
+  const models = new Set<string>();
+  let cost: number | undefined = 0;
+  for (const r of reports) {
+    const byId = new Map(loadCases(r.suite).map((c) => [c.id, c]));
+    const cases: EvalCase[] = [];
+    const results: CaseResult[] = [];
+    for (const c of r.cases) {
+      const kase = byId.get(c.id);
+      const runs = c.trialResults?.baseline;
+      if (!kase || !runs?.length || !isSearch(r.suite, c.id)) continue;
+      const m = c.resolved?.baseline;
+      if (m) models.add(m.model ? `${m.provider}/${m.model}` : m.provider);
+      for (const t of runs) cost = cost === undefined || t.costUsd === undefined || t.costPartial ? undefined : cost + t.costUsd;
+      cases.push(kase);
+      results.push(caseResult(c.id, runs));
+    }
+    suites.push({ suite: r.suite, cases, results });
+  }
+  if (models.size > 1) throw new Error(`reports ran different baseline models: ${[...models].join(", ")}`);
+  return {
+    version: BASELINE_VERSION,
+    model: [...models][0] ?? "unknown",
+    trials: Math.max(0, ...reports.map((r) => r.trials)),
+    ranAt: reports.map((r) => r.ranAt).sort()[0] ?? new Date(0).toISOString(),
+    suites,
+    costUsd: cost,
+    retried: 0,
+  };
+}
+
 export async function runBaseline(
   split: ReadonlyArray<{ suite: string; ids: readonly string[] }>,
   trials: number,
@@ -89,14 +140,7 @@ export async function runBaseline(
           onTrial?.(suite, kase.id, t);
           cost = cost === undefined || t.costUsd === undefined || t.costPartial ? undefined : cost + t.costUsd;
         }
-        const passed = runs.filter((t) => t.passed).length;
-        results.push({
-          id: kase.id,
-          trials: runs,
-          passed: passed * 2 > runs.length,
-          consistent: passed === runs.length,
-          quarantined: false,
-        });
+        results.push(caseResult(kase.id, runs));
       }
       suites.push({ suite, cases, results });
     }

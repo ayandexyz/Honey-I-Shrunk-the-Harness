@@ -14,6 +14,7 @@
 import { buildTrace } from "../../rollout/trace.js";
 import { loadSessionEvents } from "../../rollout/history.js";
 import type { SerializedMessage } from "../../session/store.js";
+import { caseLabel } from "./manifest.js";
 import { parseCandidates, type ProposeResult } from "./propose.js";
 
 export const AGENT_PROPOSER_LIMITS = {
@@ -24,6 +25,16 @@ export const AGENT_PROPOSER_LIMITS = {
 };
 
 const MEMORY_OFF = ["FREECODE_DISABLE_MEMORY_EXTRACTION", "FREECODE_DISABLE_MEMORY_RECALL", "FREECODE_DISABLE_MEMORY_CONSOLIDATION"];
+
+/**
+ * v1's parser, with evidence labels brought to `case:<id>`: the workdir files
+ * a case under `cases/<suite>/<id>/`, and a suite-qualified label failed
+ * every static check (all 4 of the first live comparison's candidates).
+ */
+export function parseAgentReply(raw: string, max: number): ReturnType<typeof parseCandidates> {
+  const parsed = parseCandidates(raw, max);
+  return { ...parsed, candidates: parsed.candidates.map((c) => ({ ...c, evidence: c.evidence.map(caseLabel) })) };
+}
 
 export function agentPrompt(maxCandidates: number): string {
   return [
@@ -119,7 +130,7 @@ export async function agentPropose(input: AgentProposeInput): Promise<ProposeRes
   const sum = (k: "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens") =>
     spans.reduce((n, s) => n + (s[k] ?? 0), 0);
   return {
-    ...parseCandidates(raw, input.maxCandidates),
+    ...parseAgentReply(raw, input.maxCandidates),
     raw,
     read,
     sessionId,
