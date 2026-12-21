@@ -12,7 +12,7 @@ Plan of record: `docs/specs/2026-12-06-self-improvement-roadmap.md` (milestones,
 exit criteria, invariants). Prior art: `docs/specs/2026-12-06-self-improvement-prior-art.md`.
 
 - [x] **M0** Land `eval improve` v1 — infra-trial retry, early stage stop, auth-aware cost label, sleep inhibitor, one-trial confirmations. *Done 2026-12-07, merged.*
-- [ ] **M1** Proposer reads transcripts (agent over a workdir), per-candidate manifest.
+- [x] **M1** Proposer reads transcripts (agent over a workdir), per-candidate manifest. *Closed 2026-12-22, exit not met: not better than the digest here; `digest` stays default.*
 - [ ] **M2** Measure wasted effort: real-session filter, harvested cases, turns-based wins (built 2026-12-07); regression set and realistic-scale fixtures left.
 - [ ] **M3** Itemized prompt playbook, delta edits, per-bullet history.
 - [ ] **M4** Candidate archive, per-case frontier, staged evaluation.

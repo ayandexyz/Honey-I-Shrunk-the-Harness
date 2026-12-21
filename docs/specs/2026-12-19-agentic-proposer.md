@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Phases 1–5 built 2026-12-19/20; phase 6 run 2026-12-20/21. Branch `feat/self-improvement-m2`
+**Status:** closed 2026-12-22 (owner), exit not met (§6 phase 6). Phases 1–5 built 2026-12-19/20; phase 6 run 2026-12-20/21. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on

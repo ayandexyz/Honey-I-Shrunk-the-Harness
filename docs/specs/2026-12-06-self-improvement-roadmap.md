@@ -90,7 +90,18 @@ rejected (`2026-12-06-trajectory-6`…`-10`, `2026-12-06-coding-5`…`-8`).
 
 Meta-Harness's ablation: full traces median 50.0 vs summaries 34.9.
 
-**Plan 2026-12-19:** `2026-12-19-agentic-proposer.md` (six phases, not started).
+**Closed 2026-12-22 (owner), exit not met.** Plan and record:
+`2026-12-19-agentic-proposer.md`, all six phases built and run. The agentic
+proposer is not better on these suites: on a frozen MiniMax baseline it
+cited 8.0 failing/slow cases per attempt to the digest's 8.3 (both 100%
+through the static checks) at 14× the cost, and in a live head-to-head on
+MiniMax neither mode found a survivor. Its one near-miss (#3, rejected on
+held-out cost +12%) failed its confirmation on the daily model, MiniMax-M4,
+with two pass→fail flips. `--proposer-mode digest` stays the default; the
+agent mode, workdir, manifests and `--compare-proposers` stay in the tree
+for M4's staged evaluation and any later rerun. Found on the way: the
+`--max-usd` confirmation bug (fixed 13a279d4), and that a one-turn-over
+turn cap decided four of the week's flips, more than the prompt text did.
 
 - Build a proposer workdir per run: baseline transcripts of failing **and**
   passing trials (search split only), each case's prompt + verify output,
