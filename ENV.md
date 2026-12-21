@@ -81,6 +81,8 @@ left out.
 |---|---|---|
 | `FREECODE_SYSTEM_FILE` | shipped prompt | Path to a file that replaces the shipped system prompt (a user `SYSTEM.md` still wins). For prompt experiments. `eval ab`. |
 | `FREECODE_APPEND_SYSTEM_FILE` | none | Path to a file appended after the system prompt and any `APPEND_SYSTEM.md`. `eval ab`. |
+| `FREECODE_PLAYBOOK_FILE` | shipped `playbook.md` | Path to a learned-rules playbook that replaces the shipped one (rules render after `system.md`, before `APPEND_SYSTEM.md`). How an `eval improve` delta is scored. `eval ab`. Spec `2026-12-22-prompt-playbook.md`. |
+| `FREECODE_PLAYBOOK` | on | `0` drops the learned-rules playbook from the prompt. `eval ab`. |
 | `FREECODE_MODEL_OVERLAY` | on | `0` drops the per-model prompt overlays (fixes for known model gaps). `eval ab`. |
 | `FREECODE_CONTEXT_FRAMING` | current | `legacy` restores the pre-2026-09-21 project-context framing. Measurement only. `eval ab`. |
 | `FREECODE_EPHEMERAL_TAIL` | on | `0` puts per-turn state (memory recalls, todos, reminders) back in the system prompt instead of a trailing message. Breaks the prompt cache; measurement only. `eval ab`. |

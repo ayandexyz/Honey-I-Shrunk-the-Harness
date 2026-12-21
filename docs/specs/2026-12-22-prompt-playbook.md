@@ -1,6 +1,6 @@
 # M3: itemized prompt playbook
 
-**Status:** plan, 2026-12-22. Not started. Branch `feat/self-improvement-m2`.
+**Status:** plan, 2026-12-22. Phase 1 built 2026-12-22. Branch `feat/self-improvement-m2`.
 Roadmap `2026-12-06-self-improvement-roadmap.md` §5 M3.
 
 ## 1. Why
@@ -93,7 +93,7 @@ Each ends with its tests green and a commit.
 
 | Phase | What | Exit |
 |---|---|---|
-| 1 | `playbook.md` (empty or seeded, §8 Q1), parser/renderer, loader, both env vars | a prompt test shows an empty playbook adds no byte and a non-empty one lands after `system.md`, before `APPEND_SYSTEM.md` |
+| 1 | `playbook.md` (empty, §8 Q1), parser/renderer, loader, both env vars | ✅ 2026-12-22: `session/playbook.ts` + `prompt.ts`; the shipped prompt is byte-identical (the existing override test still passes unchanged), rules land after `system.md` and before `APPEND_SYSTEM.md`; on `eval ab`'s allowlist; copied into `dist` and embedded in the binary like `system.md` |
 | 2 | `PlaybookDelta`, `applyDelta`, the new static checks | pure tests: ids, budget, near-duplicate, no-op edit |
 | 3 | Proposer contract (digest and agent prompts), variant via `FREECODE_PLAYBOOK_FILE`, ledger `playbookDelta` | `runImprove` test: a delta candidate is scored and recorded; `replace-section` is gone from the code |
 | 4 | `bulletHistory`, the report table, the proposer's view of it | a ledger fixture folds to the expected table |
@@ -116,16 +116,19 @@ candidates, per-rule history readable in the report.
   they qualify. ACE's playbook is a separate block too; if a rule needs its
   section's context, it has to say so in its own words.
 
-## 8. Open questions for the owner
+## 8. Decisions (owner, 2026-12-22)
 
-1. **Seed.** Start the playbook empty, or move rule 1 (in `## Tools` since
-   2026-12-19, the one rule the loop found) into it as `pb-0001`? Moving it
-   changes where it sits in the prompt, which is a prompt change and needs
-   its own `eval ab`. Empty keeps Phase 1 byte-identical.
-2. **Ids in the prompt.** Show `[pb-0001]` to the model (ACE does; M5's
-   adherence could then ask the model which rule it followed) or strip them
-   (fewer tokens, nothing for the model to misread)? Plan: strip.
-3. **Budget.** 400 characters a rule and 2,000 for the playbook (about 500
-   tokens, against `system.md`'s ~8,400 characters)?
-4. **Phase 6 runs.** Same setup as M1's phase 6 (MiniMax-M3 scoring,
-   MiniMax-M4 proposer, `--max-usd 7`, about $6 and 3–6 hours a run)?
+1. **Seed: empty.** Rule 1 stays in `system.md`'s `## Tools` as a hand-kept
+   rule; moving it would be an unmeasured prompt change. Phase 1 is
+   byte-identical for the shipped prompt.
+2. **Ids are stripped** from what the model sees; they live in the file and
+   the ledger. (M5's adherence can revisit this.)
+3. **Budget: 400 characters a rule, 2,000 for the playbook.**
+4. Open: Phase 6's run setup (MiniMax-M3 scoring, MiniMax-M4 proposer,
+   `--max-usd 7` as in M1's phase 6?), and whether the suite's turn caps
+   (§7) get a look first.
+
+Loading, settled while building Phase 1: a user's `SYSTEM.md` replaces the
+shipped prompt **and** its playbook (both are the shipped prompt), while
+`FREECODE_SYSTEM_FILE` (an `eval ab` variant of `system.md`) keeps it, so a
+prompt experiment still measures the shipped rules.

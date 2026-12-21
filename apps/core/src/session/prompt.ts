@@ -18,6 +18,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { logger } from "../utils/logger.js";
+import { parsePlaybook, renderPlaybook } from "./playbook.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,6 +47,13 @@ const APPEND_FILE = "APPEND_SYSTEM.md";
 // append goes after both APPEND_SYSTEM.md files.
 const SYSTEM_ENV = "FREECODE_SYSTEM_FILE";
 const APPEND_ENV = "FREECODE_APPEND_SYSTEM_FILE";
+// The learned-rules playbook (spec 2026-12-22-prompt-playbook.md §2): shipped
+// next to system.md, swappable per `eval ab` side by path, or dropped with
+// FREECODE_PLAYBOOK=0. Part of the shipped prompt, so a user's SYSTEM.md
+// replaces it too; FREECODE_SYSTEM_FILE (a variant of system.md) does not.
+const PLAYBOOK_FILE = "playbook.md";
+const PLAYBOOK_ENV = "FREECODE_PLAYBOOK_FILE";
+const PLAYBOOK_OFF_ENV = "FREECODE_PLAYBOOK";
 
 function readTrimmed(file: string): string | undefined {
   try {
@@ -73,12 +81,47 @@ export async function loadSystemPromptFor(
     replacement ??
     (env[SYSTEM_ENV] ? readTrimmed(env[SYSTEM_ENV]) : undefined) ??
     (await loadSystemPrompt()).trim();
+  const playbook =
+    replacement || env[PLAYBOOK_OFF_ENV] === "0"
+      ? ""
+      : playbookText(env[PLAYBOOK_ENV] ? (readTrimmed(env[PLAYBOOK_ENV]) ?? "") : await loadShippedPlaybook());
   const appended = [
     readTrimmed(path.join(globalDir, APPEND_FILE)),
     projectDir ? readTrimmed(path.join(projectDir, APPEND_FILE)) : undefined,
     env[APPEND_ENV] ? readTrimmed(env[APPEND_ENV]) : undefined,
   ].filter((s): s is string => Boolean(s));
-  return [base, ...appended].join("\n\n");
+  return [base, playbook, ...appended].filter(Boolean).join("\n\n");
+}
+
+/** The rules a playbook file holds, rendered for the model; a malformed bullet is reported, never kept. */
+function playbookText(md: string): string {
+  const { rules, errors } = parsePlaybook(md);
+  for (const e of errors) logger.warn(`[prompt] ${PLAYBOOK_FILE}: ${e}`);
+  return renderPlaybook(rules);
+}
+
+let cachedPlaybook: string | undefined;
+
+/** The shipped playbook.md, from disk or embedded in the binary, as loadRaw reads system.md. */
+async function loadShippedPlaybook(): Promise<string> {
+  if (cachedPlaybook !== undefined) return cachedPlaybook;
+  try {
+    cachedPlaybook = fs.readFileSync(path.join(__dirname, "prompt", PLAYBOOK_FILE), "utf-8");
+    return cachedPlaybook;
+  } catch {
+    // Not on disk: expected inside the compiled single-file binary.
+  }
+  try {
+    // @ts-ignore - bun's text loader; resolved at build time, no Node analog.
+    const mod = (await import("./prompt/playbook.md", { with: { type: "text" } })) as { default: string };
+    cachedPlaybook = mod.default;
+    return cachedPlaybook;
+  } catch {
+    // A missing playbook silently drops every learned rule; say so once.
+    logger.warn(`[prompt] ${PLAYBOOK_FILE} not found on disk or embedded: running without learned rules.`);
+    cachedPlaybook = "";
+    return cachedPlaybook;
+  }
 }
 
 // FREECODE_CONTEXT_FRAMING=legacy reverts the 2026-09-21 Identity/Autonomy

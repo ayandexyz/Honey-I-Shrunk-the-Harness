@@ -44,7 +44,8 @@ export class AbError extends Error {}
  *                                      every iteration
  *   FREECODE_SYSTEM_FILE               `loadSystemPromptFor`, every turn (the
  *   FREECODE_APPEND_SYSTEM_FILE        compiler rebuilds the system prompt per
- *                                      request; only the shipped .md is cached)
+ *   FREECODE_PLAYBOOK_FILE             request; only the shipped .md files are
+ *   FREECODE_PLAYBOOK                  cached)
  *   FREECODE_AUTO_POKE                 `loadSignalSettings`, once per AgentLoop
  *   FREECODE_CONFIDENCE_GATE           instance — and the runner builds a
  *   FREECODE_HILLCLIMB_GATE            fresh loop per trial
@@ -78,6 +79,9 @@ export const VARIABLE_ENV_KEYS = [
   "FREECODE_TODO_NUDGE",
   "FREECODE_SYSTEM_FILE",
   "FREECODE_APPEND_SYSTEM_FILE",
+  // Read per call in loadSystemPromptFor, like the two above.
+  "FREECODE_PLAYBOOK_FILE",
+  "FREECODE_PLAYBOOK",
   // Read per-call in renderRetrievedMemories (mem-prompt.ts).
   "FREECODE_MEMORY_PROMPT",
   "FREECODE_AUTO_POKE",

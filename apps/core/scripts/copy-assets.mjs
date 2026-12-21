@@ -23,7 +23,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Explicit list rather than a glob: only files the runtime actually reads
 // belong here. The *-implementation.md files next to their modules are
 // documentation and are deliberately not copied.
-const ASSETS = ["session/prompt/system.md"];
+const ASSETS = ["session/prompt/system.md", "session/prompt/playbook.md"];
 
 let copied = 0;
 for (const relative of ASSETS) {
