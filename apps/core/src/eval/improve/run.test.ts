@@ -291,14 +291,23 @@ test("a stage lost to infrastructure leaves the ledger verdict open", async () =
     ab: (o) =>
       abReport(
         o.suite,
-        o.only.map((id, i) =>
-          i === 2 ? abCase(id, { passed: 3 }, { passed: 1, ran: 2 }) : abCase(id, { passed: i < 2 ? 0 : 3 }, { passed: 3 }),
+        // By id, not position: a confirmation re-runs one case on its own.
+        // It loses trials again (a spent quota: 1 of 10 ran, and failed), so
+        // lost trials still decide the case and the verdict stays open.
+        o.only.map((id) =>
+          id === SEARCH[2]
+            ? o.trials === 10
+              ? abCase(id, { passed: 10 }, { passed: 0, ran: 1 }, 10)
+              : abCase(id, { passed: 3 }, { passed: 1, ran: 2 })
+            : abCase(id, { passed: SEARCH.indexOf(id) >= 0 && SEARCH.indexOf(id) < 2 ? 0 : 3 }, { passed: 3 }),
         ),
+        o.trials,
       ),
   });
   const r = await runImprove(opts(), h.deps);
   assert.equal(r.outcomes[0].status, "rejected");
-  assert.deepEqual(h.records.map((x) => x.extra.verdict), [null]);
+  // One record per report: the stage, then its confirmation.
+  assert.deepEqual(h.records.map((x) => x.extra.verdict), [null, null]);
   assert.match(h.records[0].extra.note ?? "", /inconclusive/);
 });
 
@@ -330,6 +339,29 @@ test("a held-out flip decided by one trial is confirmed before it rejects", asyn
   const r2 = await runImprove(opts({ maxUsd: undefined, maxTrials: 10_000 }), stands.deps);
   assert.equal(r2.outcomes[0].status, "rejected");
   assert.equal(stands.abCalls.filter((c) => c.trials === 10).length, 1, "confirmed once, not again");
+});
+
+test("under --max-usd, a one-trial flip is still confirmed, priced from what the case cost", async () => {
+  const flipId = HELD_OUT[0];
+  const ab = (o: AbOptions) =>
+    o.trials === 10
+      ? abReport(o.suite, o.only.map((id) => abCase(id, { passed: 7, cost: 0.1 }, { passed: 7, cost: 0.1 }, 10)), 10)
+      : winning((id) => abCase(id, { passed: id === flipId ? 2 : 3 }, { passed: id === flipId ? 1 : 3 }))(o);
+
+  const h = harness({ candidates: [candidate("Read before editing.")], ab });
+  const r = await runImprove(opts({ maxUsd: 20 }), h.deps);
+  assert.equal(r.outcomes[0].status, "survived", r.outcomes[0].reason);
+  assert.deepEqual(h.abCalls.find((c) => c.trials === 10)?.only, [flipId]);
+
+  // $0.10 per side for 3 trials → ~$0.67 for 10 per side; the held-out stage's
+  // own spend counts though it is charged only when the stage ends.
+  const tight = harness({ candidates: [candidate("Read before editing.")], ab });
+  const logs: string[] = [];
+  tight.deps.log = (l) => logs.push(l);
+  const spentBeforeConfirm = 1 + 0.2 + 2 * SEARCH.length * 0.1 + 2 * HELD_OUT.length * 0.1;
+  await runImprove(opts({ maxUsd: spentBeforeConfirm + 0.5 }), tight.deps);
+  assert.equal(tight.abCalls.filter((c) => c.trials === 10).length, 0);
+  assert.ok(logs.some((l) => /no confirmation run \(needs ~\$0\.67, \$0\.50 left\)/.test(l)), logs.join("\n"));
 });
 
 test("a stage stops at the first suite that decides it, and charges only what ran", async () => {

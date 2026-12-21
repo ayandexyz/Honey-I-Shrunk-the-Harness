@@ -1,6 +1,6 @@
 # Agentic proposer — roadmap M1
 
-**Status:** plan, 2026-12-19. Phases 1–5 built 2026-12-19/20; phase 6 not started. Branch `feat/self-improvement-m2`
+**Status:** plan, 2026-12-19. Phases 1–5 built 2026-12-19/20; phase 6 run 2026-12-20/21. Branch `feat/self-improvement-m2`
 (one branch for M1–M5, roadmap §8 decision 2).
 
 Parent: `2026-12-06-self-improvement-roadmap.md` §5 M1. Builds on
@@ -208,7 +208,30 @@ Each phase ends with its tests green and a commit.
    The count measures breadth of citation, not whether the cited cases
    explain the rule. The agent proposed 3 candidates each time against a
    cap of 4, at 14× the cost.
-6. **One live run** with `--proposer agent`.
+6. **One live run** with `--proposer agent`. **Run 2026-12-20/21 as a
+   head-to-head** (owner's choice): `eval improve coding trajectory` once per
+   mode, scored on MiniMax-M3, proposer MiniMax-M4, 3 candidates, `--max-usd 7`
+   each. Neither found a survivor.
+
+   | | digest (`2026-12-20T1607-7029`) | agent (`2026-12-20T1916-64c4`) |
+   |---|---|---|
+   | spent | $6.00, 666 trials | $6.62, 766 trials |
+   | scored | 2 of 3 (#3 out of budget) | 3 of 3 |
+   | passed search | #1: 110 → 113 | #3: 110 → 112, turns −1% |
+   | best held-out | #1: 36 → 35, turns +17% | #3: 35 → 36, turns −10%, **cost +12%** |
+
+   Agent #3 (`## Communication`: a message whose only content is the next
+   step costs a turn) was rejected on cost alone, $0.41 → $0.45 on held-out.
+   On the numbers it is a better near-miss than run 3's rule 2 (−5% turns,
+   no pass gained); whether that meets this exit is the owner's call.
+   Agent #1 (`plan-mode-cannot-write` 3/3 → 1/3, each one turn over its
+   limit) and digest #2 (`missing-file-look-then-stop`) were majority flips
+   rejected **without the confirmation run they were owed**: found here,
+   `confirm()` gave `Budget.refuse` no dollar estimate, so under `--max-usd`
+   every confirmation was refused. Fixed 2026-12-21 (`confirmCost`, and
+   `refuse`'s `pending` counts the stage's not-yet-charged trials and spend,
+   which `--max-trials` had also ignored). The run also showed the sleep
+   inhibitor does not stop a lid-close suspend (TODO.md).
 
 ## 7. Exit (roadmap M1)
 

@@ -22,15 +22,22 @@ export class Budget {
     if (maxUsd === undefined && maxTrials === undefined) throw new Error("a budget needs --max-usd or --max-trials");
   }
 
-  /** Why a stage of `trials` trials, projected at `estimateUsd`, cannot start; null if it can. */
-  refuse(trials: number, estimateUsd?: number): string | null {
-    if (this.maxTrials !== undefined && this.trials + trials > this.maxTrials) {
-      return `needs ${trials} trials, ${this.maxTrials - this.trials} left`;
+  /**
+   * Why a stage of `trials` trials, projected at `estimateUsd`, cannot start;
+   * null if it can. `pending` is spend already made but not yet charged (a
+   * stage charges when it ends, and a confirmation runs inside one); an
+   * unpriced `pending.usd` refuses under `--max-usd` like an unknown estimate.
+   */
+  refuse(trials: number, estimateUsd?: number, pending: { trials: number; usd?: number } = { trials: 0, usd: 0 }): string | null {
+    const spentTrials = this.trials + pending.trials;
+    if (this.maxTrials !== undefined && spentTrials + trials > this.maxTrials) {
+      return `needs ${trials} trials, ${this.maxTrials - spentTrials} left`;
     }
     if (this.maxUsd !== undefined) {
-      if (estimateUsd === undefined) return "cost unknown, and --max-usd needs a price";
-      if (this.spentUsd + estimateUsd > this.maxUsd) {
-        return `needs ~${usd(estimateUsd)}, ${usd(this.maxUsd - this.spentUsd)} left`;
+      if (estimateUsd === undefined || pending.usd === undefined) return "cost unknown, and --max-usd needs a price";
+      const spent = this.spentUsd + pending.usd;
+      if (spent + estimateUsd > this.maxUsd) {
+        return `needs ~${usd(estimateUsd)}, ${usd(this.maxUsd - spent)} left`;
       }
     }
     return null;

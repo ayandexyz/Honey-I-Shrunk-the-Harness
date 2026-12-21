@@ -75,6 +75,20 @@ function spentBy(reports: readonly AbReport[]): number | undefined {
   return total;
 }
 
+/** USD of re-running `cases` at `CONFIRM_TRIALS` per side, from their per-trial cost in `reports`. */
+function confirmCost(reports: readonly AbReport[], cases: ReadonlyArray<{ suite: string; id: string }>): number | undefined {
+  let total = 0;
+  for (const want of cases) {
+    const c = reports.find((r) => r.suite === want.suite)?.cases.find((x) => x.id === want.id);
+    if (!c) return undefined;
+    for (const side of [c.baseline, c.candidate]) {
+      if (side.costUsd === undefined || !side.ran) return undefined;
+      total += (side.costUsd / side.ran) * CONFIRM_TRIALS;
+    }
+  }
+  return total;
+}
+
 export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Promise<CandidateOutcome> {
   const { o, deps, result } = env;
   const out: CandidateOutcome = { n, candidate: c, status: "dropped", spentUsd: 0, trials: 0 };
@@ -108,7 +122,13 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
     const confirm = async (v: StageVerdict): Promise<StageVerdict> => {
       if (v.pass || !v.confirm || confirmed) return v;
       confirmed = true;
-      const refused = budget.refuse(2 * CONFIRM_TRIALS * v.confirm.length);
+      // Priced from what these cases cost per trial, on top of this stage's
+      // spend so far (charged only when the stage ends). Without a dollar
+      // estimate, `--max-usd` refused every confirmation.
+      const refused = budget.refuse(2 * CONFIRM_TRIALS * v.confirm.length, confirmCost(judged, v.confirm), {
+        trials: ran.reduce((t, r) => t + trialsIn(r), 0),
+        usd: spentBy(ran),
+      });
       if (refused) return (deps.log(`#${n} ${stage}: no confirmation run (${refused})`), v);
       for (const suite of new Set(v.confirm.map((c) => c.suite))) {
         const ids = v.confirm.filter((c) => c.suite === suite).map((c) => c.id);

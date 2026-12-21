@@ -11,6 +11,25 @@ be "fixed" → `docs/DECISIONS.md`.
 
 ## Small known limitations
 
+### A killed `night` / `eval improve` keeps a Linux machine awake forever (found 2026-12-20)
+
+**Status:** real fix.
+
+`autonomous/inhibit.ts` runs `systemd-inhibit … sleep infinity` as a child and
+kills it in `release()`. A parent that dies without reaching `release()`
+(SIGTERM, SIGKILL, a crash) leaves the child reparented to the user's systemd,
+blocking idle and sleep until someone kills it: a `pkill` of a
+`--compare-proposers` run left pid 224808 holding the lock. macOS already has
+the right shape (`caffeinate -w <pid>`). Fix: make the Linux child exit with
+its parent, e.g. `tail --pid=<our pid> -f /dev/null` in place of
+`sleep infinity`.
+
+Same file, second gap: `--what=idle:sleep` does not stop a **lid close**.
+logind's default `LidSwitchIgnoreInhibited=yes` suspends on lid close past
+sleep inhibitors, so phase 6's agent run froze from 01:57 to 21:40 on
+2026-12-21. `--what=idle:sleep:handle-lid-switch` blocks it (a run the user
+started on purpose should not die to a closed lid); say so in the preflight.
+
 ### A memory extraction that always fails is invisible (found 2026-12-06)
 
 **Status:** real fix.
