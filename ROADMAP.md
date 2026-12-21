@@ -6,6 +6,18 @@ dead code live in `TODO.md`; recorded design decisions live in
 `docs/DECISIONS.md`. Things ship from here as minors after 1.0.
 
 
+## Provider usage limits (added 2026-12-22)
+
+Plan of record: `docs/specs/2026-12-22-provider-usage-limits.md`. A TypeScript
+port of Omarchy's agents-panel collectors (MIT, `vendor/omarchy-agents`), so
+every frontend can show each subscription's 5-hour and weekly windows.
+
+- [x] **Phase 0** Spec, upstream snapshot at `b138f8af`, `scripts/vendor-omarchy-agents.sh`.
+- [ ] **Phase 1** `usage-limits/` for Claude, MiniMax, Codex; cache; `freecode usage [--json]` + IPC `usage.limits`.
+- [ ] **Phase 2** Desktop: `accounts::fetch()` merges `usage --json`, lighting the existing footer meters.
+- [ ] **Phase 3** The other subscription providers, one at a time.
+- [ ] **Phase 4** TUI: a limits segment in the status row under the input.
+
 ## Self-improvement (added 2026-12-06)
 
 Plan of record: `docs/specs/2026-12-06-self-improvement-roadmap.md` (milestones,

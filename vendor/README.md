@@ -11,6 +11,7 @@ both require the notice to ship with copies of the code.
 | `handterm/` | `github.com/1jehuang/handterm` | `handterm/REV` | `handterm-common` only (the terminal engine). Its `workspace = true` dependencies are written out with the versions handterm's workspace pinned. MIT. |
 | `gpui/` | `github.com/1jehuang/gpui` (a fork of Zed's GPUI, see `gpui/UPSTREAM`) | `gpui/REV` | The UI framework: its workspace manifest, every member crate (the workspace lists them all), `tooling/perf`, and `assets/fonts`, which `gpui` includes. Apache-2.0, © Zed Industries (`LICENSE`, `LICENSE-APACHE`). |
 | `mermaid-rs-renderer/` | `github.com/1jehuang/mermaid-rs-renderer` | `mermaid-rs-renderer/REV` | Mermaid diagram rendering: manifest, `src`, and `benches` (the manifest declares a bench, so its file must exist). MIT. |
+| `omarchy-agents/` | `github.com/omacom/omarchy` (branch `quattro`) | `omarchy-agents/REV` | MIT. The agents panel's usage collectors (`bin/omarchy-agent-usage-*`, `shell/plugins/agents/collectors.py` + `README.md`). **Not built or run**: the reference core's `usage-limits/` ports are checked against (spec `docs/specs/2026-12-22-provider-usage-limits.md`). Refresh: `bash scripts/vendor-omarchy-agents.sh /path/to/omarchy`, which also lists ports that trail the new pin. |
 
 Not edited: these are upstream's files byte for byte, except
 `handterm/handterm-common/Cargo.toml` (workspace inheritance inlined) and the
