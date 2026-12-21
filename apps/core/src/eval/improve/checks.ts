@@ -53,6 +53,12 @@ function shingles(text: string): Set<string> {
   return out;
 }
 
+/** Two texts share a run of `SHINGLE_WORDS` words: one quotes the other. */
+export function sharesRun(a: string, b: string): boolean {
+  const mine = shingles(a);
+  return [...shingles(b)].some((s) => mine.has(s));
+}
+
 function quotesACase(text: string, cases: readonly CaseText[]): boolean {
   const lower = text.toLowerCase();
   const mine = shingles(text);
