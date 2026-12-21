@@ -183,6 +183,7 @@ test("search runs only search cases, with the variant on the candidate side alon
   assert.equal(h.abCalls[0].candidate.env.FREECODE_APPEND_SYSTEM_FILE, undefined, "system.md is never the variant now");
   assert.equal(h.files.get("/variants/run1-1.md"), `${PLAYBOOK}- [pb-0001] Read before editing.\n`);
   assert.deepEqual(h.records[0].extra.playbookDelta, { op: "add", id: "pb-0001", text: "Read before editing." });
+  assert.match(renderReport(r), /## Playbook rules\n\n\(no rules yet\)/, "an empty playbook says so in the report");
   assert.equal(h.abCalls.length, 1, "held-out never runs after a search failure");
   assert.deepEqual(h.records.map((x) => [x.extra.verdict, x.extra.improveStage]), [["rejected", "search"]]);
   assert.match(h.records[0].extra.note ?? "", /^auto: search: net passes \+0/);

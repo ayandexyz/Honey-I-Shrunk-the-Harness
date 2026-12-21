@@ -9,6 +9,7 @@
 
 import type { StageVerdict } from "./acceptance.js";
 import { candidateText, describeDelta } from "./candidate.js";
+import { renderHistory } from "./history.js";
 import { checkManifest, renderManifest } from "./manifest.js";
 import type { ImproveResult } from "./run.js";
 import type { CandidateOutcome } from "./score.js";
@@ -83,6 +84,7 @@ export function renderReport(r: ImproveResult): string {
     "",
     ...(r.proposeErrors.length ? ["Proposer output dropped:", ...r.proposeErrors.map((e) => `- ${e}`), ""] : []),
     ...r.outcomes.map(candidateBlock),
+    ...(r.playbook ? ["", "## Playbook rules", "", ...renderHistory(r.playbook)] : []),
   ];
   return `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`;
 }

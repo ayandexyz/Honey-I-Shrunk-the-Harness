@@ -8,6 +8,7 @@
 
 import { parsePlaybook } from "../../session/playbook.js";
 import type { ExperimentRecord } from "../experiments.js";
+import { historyLine, ruleHistory } from "./history.js";
 
 export const PROPOSER_SYSTEM = `You improve the system prompt of FreeCode, a coding agent, from evidence of where it went wrong.
 
@@ -42,10 +43,16 @@ Reply with JSON only, no prose and no code fence:
 
 "hypothesis" is one sentence predicting what changes and why. "evidence" uses exactly the case:<id> and signal:<name> labels from the evidence.`;
 
-/** The rules with their ids (the proposer edits by id), or a plain note when there are none. */
-export function playbookForProposer(md: string): string {
+/**
+ * The rules with their ids (the proposer edits by id) and, when the ledger is
+ * given, each one's history: a rule that has not helped in a while is a fair
+ * `remove` (spec 2026-12-22-prompt-playbook §4).
+ */
+export function playbookForProposer(md: string, ledger: readonly ExperimentRecord[] = []): string {
   const { rules } = parsePlaybook(md);
-  return rules.length ? rules.map((r) => `- [${r.id}] ${r.text}`).join("\n") : "(empty: no rules yet)";
+  if (!rules.length) return "(empty: no rules yet)";
+  const history = new Map(ruleHistory(ledger, md).map((h) => [h.id, h]));
+  return rules.map((r) => `- [${r.id}] ${r.text}${ledger.length ? `\n  (${historyLine(history.get(r.id)!)})` : ""}`).join("\n");
 }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -70,7 +77,7 @@ export function buildProposerPrompt(input: {
     "# Current system prompt (context only)",
     input.systemMd,
     "# Current playbook (what you may change)",
-    playbookForProposer(input.playbookMd),
+    playbookForProposer(input.playbookMd, input.ledger),
     "# Evidence",
     input.evidenceMd,
     "# Ledger of changes already tried",

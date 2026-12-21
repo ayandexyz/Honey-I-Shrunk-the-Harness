@@ -128,7 +128,7 @@ function priorMd(r: ExperimentRecord, input: WorkdirInput): string {
 export function buildWorkdir(input: WorkdirInput): Workdir {
   const files = new Map<string, string>([
     ["system.md", input.systemMd],
-    ["playbook.md", playbookForProposer(input.playbookMd)],
+    ["playbook.md", playbookForProposer(input.playbookMd, input.ledger)],
     ["ledger.md", input.ledgerMd],
   ]);
   const index: CaseIndexRow[] = [];

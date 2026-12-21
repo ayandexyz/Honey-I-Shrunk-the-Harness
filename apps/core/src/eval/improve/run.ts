@@ -16,6 +16,7 @@ import type { EvalCase } from "../types.js";
 import { BASELINE_FILE, baselineRecord, type BaselineRun } from "./baseline.js";
 import { Budget } from "./budget.js";
 import type { Candidate } from "./candidate.js";
+import { ruleHistory, type RuleHistory } from "./history.js";
 import { checkContextFor, gatherEvidence, promptFiles, proposeCandidates } from "./prepare.js";
 import type { ProposeInput, ProposeResult } from "./propose.js";
 import { renderEvidence } from "./render.js";
@@ -94,6 +95,8 @@ export interface ImproveResult {
   budget: Budget;
   /** Set when the run ended before scoring every candidate it could. */
   stopped?: string;
+  /** Every playbook rule's history once scoring is done, this run's entries included (M3 §4). */
+  playbook?: RuleHistory[];
 }
 
 export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<ImproveResult> {
@@ -158,11 +161,12 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
     heldOutPerSearch: heldOutCount / Math.max(1, searchCount),
   };
 
+  const withHistory = () => ((result.playbook = ruleHistory(deps.ledger(), prompt.playbookMd)), result);
   for (const [i, candidate] of proposed.candidates.entries()) {
     const outcome = await scoreCandidate(candidate as Candidate, i + 1, { o, deps, ctx, splits, projection, result });
     result.outcomes.push(outcome);
     deps.log(`#${i + 1} ${outcome.status}${outcome.reason ? `: ${outcome.reason}` : ""}`);
-    if (outcome.status === "budget") return stop(`budget: ${outcome.reason}`);
+    if (outcome.status === "budget") return (withHistory(), stop(`budget: ${outcome.reason}`));
   }
-  return result;
+  return withHistory();
 }
