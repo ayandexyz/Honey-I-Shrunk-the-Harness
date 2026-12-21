@@ -14,9 +14,15 @@ companion `jcode` CLI binary in several places, independent of the GPUI/Rust
   `statusCommand`, added 2026-10-27). The `--json` output walks the whole
   models.dev catalogue via `resolveCatalogue()` and marks each provider
   `available`/`not_configured` via `hasApiKey()`, so a configured key shows as
-  connected. The `usage --json` merge was dropped — freecode has no `usage`
-  command yet, so quota/limit bars (`UsageLimit`, `BankedReset`, "Upgrade"
-  offers) are gone from the account panel until one exists (see below).
+  connected. **Quota bars are back (2026-12-22):** `fetch()` also runs
+  `freecode usage --json` (`apps/core/src/cli/commands/usage.ts`, spec
+  `docs/specs/2026-12-22-provider-usage-limits.md`) and merges it with
+  `merge_usage`, no longer test-only. Core prints jcode's usage schema with
+  provider names `usage_provider_matches` pairs with freecode's catalogue ids
+  (`Anthropic (Claude)` → `anthropic`, `OpenAI (ChatGPT)` → `openai`,
+  `MiniMax` → `minimax`). A core without the command leaves the auth rows
+  alone. `banked_reset` and "Upgrade" offers stay empty: no freecode
+  provider reports them.
 
 ## Not done — still calling `jcode`
 
@@ -60,8 +66,8 @@ companion `jcode` CLI binary in several places, independent of the GPUI/Rust
 
 ## Still missing on the freecode CLI side
 
-- `freecode usage --json` — per-provider rolling/limit usage, banked resets,
-  upgrade links. Needed to restore quota bars in the account panel.
+- ~~`freecode usage --json`~~ — built 2026-12-22 (limits only; no banked
+  resets or upgrade links).
 - `freecode auth doctor [provider] [--validate] --json` — live credential
   health check, optionally spending a real request to validate.
 - Confirm `freecode server reload --force` (or equivalent) exists/matches

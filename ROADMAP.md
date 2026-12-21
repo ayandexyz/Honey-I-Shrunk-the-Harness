@@ -14,7 +14,7 @@ every frontend can show each subscription's 5-hour and weekly windows.
 
 - [x] **Phase 0** Spec, upstream snapshot at `b138f8af`, `scripts/vendor-omarchy-agents.sh`.
 - [x] **Phase 1** `usage-limits/` for Claude, MiniMax, Codex; cache; `freecode usage [--json]` + IPC `usage.limits`. *Matches Omarchy exactly on this machine.*
-- [ ] **Phase 2** Desktop: `accounts::fetch()` merges `usage --json`, lighting the existing footer meters.
+- [x] **Phase 2** Desktop: `accounts::fetch()` merges `usage --json`, lighting the existing footer meters. *Live paint waits on a core release with `usage`.*
 - [ ] **Phase 3** The other subscription providers, one at a time.
 - [ ] **Phase 4** TUI: a limits segment in the status row under the input.
 

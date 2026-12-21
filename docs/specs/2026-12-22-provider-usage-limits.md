@@ -1,7 +1,8 @@
 # Provider usage limits (`freecode usage`)
 
-**Status:** spec, 2026-12-22. Phases 0–1 built 2026-12-22 (§4 snapshot +
-refresh script; §5 collectors, cache, CLI, IPC). Branch `feat/usage-limits`.
+**Status:** spec, 2026-12-22. Phases 0–2 built 2026-12-22 (§4 snapshot +
+refresh script; §5 collectors, cache, CLI, IPC; §6 desktop wiring). Branch
+`feat/usage-limits`.
 
 Show each provider subscription's live limits (the 5-hour session and the
 weekly window, with time to reset) in every frontend, starting with the
@@ -149,7 +150,8 @@ read), model-scoped Codex buckets (`additional_rate_limits` was null here).
 - **Desktop**: `accounts::fetch()` also runs `freecode usage --json` and
   merges it with the existing parser; the footer meters and pill tooltip come
   back with no new UI. Read `docs/specs/2026-10-26-jcode-sdk-shim-contract.md`
-  before touching `apps/desktop`.
+  before touching `apps/desktop`. `reset_in` is jcode's two-unit form ("1h
+  39m", "1d 13h", rounded down), as the desktop's own footer tests show it.
 - **TUI** (later): one compact segment in the status row under the input
   (`context-status.ts`), e.g. `claude 5h 22% · wk 12%`, from `usage.limits`.
 
@@ -159,7 +161,7 @@ read), model-scoped Codex buckets (`additional_rate_limits` was null here).
 |---|---|---|
 | 0 | This spec, `vendor/omarchy-agents` at `b138f8af`, the refresh script | ✅ 2026-12-22 |
 | 1 | `usage-limits/` for Claude, MiniMax, Codex; cache; CLI + IPC | ✅ 2026-12-22: agrees exactly with Omarchy at the same minute (§5); 23 tests |
-| 2 | Desktop wiring | the footer shows live meters for the providers signed in |
+| 2 | Desktop wiring | ✅ code 2026-12-22: `accounts::fetch()` merges `freecode usage --json`; `merge_usage`, `usage_provider_matches`, `BankedReset::parse` no longer test-only; a harness test feeds it core's exact output on freecode's catalogue ids. **Live paint not yet seen**: the desktop finds `freecode` next to its binary or on PATH, and the installed 0.51.0 has no `usage` (it exits 1 without a TTY, so the footer keeps auth rows only, as designed). Seen once a core with this branch ships |
 | 3 | Other subscription providers, one at a time, by demand | each against its upstream fixture |
 | 4 | TUI segment | — |
 

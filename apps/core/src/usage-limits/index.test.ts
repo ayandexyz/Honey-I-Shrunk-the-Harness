@@ -33,8 +33,8 @@ test("--json is jcode's shape: percent ×100, reset_in, plan, and why a stale on
   assert.deepEqual(out.providers[0], {
     provider_name: "Anthropic (Claude)",
     limits: [
-      { name: "Session (5-hour)", usage_percent: 22.4, reset_in: "2h" },
-      { name: "Weekly (7-day)", usage_percent: 12, reset_in: "6d" },
+      { name: "Session (5-hour)", usage_percent: 22.4, reset_in: "2h 10m" },
+      { name: "Weekly (7-day)", usage_percent: 12, reset_in: "6d 6h" },
     ],
     extra_info: [["Plan", "Pro"], ["Checked", "2026-12-21T23:58:00.000Z"]],
   });
@@ -47,10 +47,11 @@ test("every collector's name matches its account in the desktop", () => {
   assert.deepEqual(Object.keys(COLLECTORS).sort(), ["claude", "codex", "minimax"], "a new collector needs its name checked here");
 });
 
-test("reset_in rounds to the footer's units", () => {
+test("reset_in is jcode's two-unit form, rounded down", () => {
   assert.equal(resetIn("2026-12-22T00:35:00Z", NOW), "35m");
-  assert.equal(resetIn("2026-12-22T01:39:00Z", NOW), "1h", "99 minutes is not 2h");
-  assert.equal(resetIn("2026-12-23T20:00:00Z", NOW), "44h");
+  assert.equal(resetIn("2026-12-22T01:39:00Z", NOW), "1h 39m");
+  assert.equal(resetIn("2026-12-22T03:00:00Z", NOW), "3h");
+  assert.equal(resetIn("2026-12-23T13:59:00Z", NOW), "1d 13h");
   assert.equal(resetIn("2026-12-26T00:00:00Z", NOW), "4d");
   assert.equal(resetIn("2026-12-21T00:00:00Z", NOW), "0m");
   assert.equal(resetIn(undefined, NOW), undefined);
@@ -73,7 +74,7 @@ test("an unknown provider is refused by name; a collector that throws does not h
 
 test("plain output names what is stale and why", () => {
   const text = renderUsage([claude, minimax], NOW);
-  assert.match(text, /Anthropic \(Claude\) · Pro\n  Session \(5-hour\) +22%  resets in 2h/);
+  assert.match(text, /Anthropic \(Claude\) · Pro\n  Session \(5-hour\) +22%  resets in 2h 10m/);
   assert.match(text, /MiniMax  \(stale\)\n  no limits yet\n  Offline: Couldn't reach the MiniMax API\./);
   assert.match(renderUsage([], NOW), /No subscription signed in/);
 });

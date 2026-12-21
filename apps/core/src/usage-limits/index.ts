@@ -36,16 +36,18 @@ export async function collectUsage(o: { providers?: string[]; force?: boolean } 
 }
 
 /**
- * "35m", "1h", "4d": the `reset_in` jcode's footer prints. Rounded down, so
- * 99 minutes left reads "1h": a meter never promises more time than is left.
+ * "35m", "1h 39m", "6d 8h": the `reset_in` jcode's footer prints (its own
+ * `usage --json` said "3h 56m", "1d 13h"). Two units at most, rounded down,
+ * so a meter never promises more time than is left.
  */
 export function resetIn(resetsAt: string | undefined, now = Date.now()): string | undefined {
   const t = resetsAt ? Date.parse(resetsAt) : NaN;
   if (!Number.isFinite(t)) return undefined;
   const min = Math.max(0, Math.floor((t - now) / 60_000));
-  if (min < 60) return `${min}m`;
-  if (min < 48 * 60) return `${Math.floor(min / 60)}h`;
-  return `${Math.floor(min / 1440)}d`;
+  const [d, h, m] = [Math.floor(min / 1440), Math.floor((min % 1440) / 60), min % 60];
+  if (d) return h ? `${d}d ${h}h` : `${d}d`;
+  if (h) return m ? `${h}h ${m}m` : `${h}h`;
+  return `${m}m`;
 }
 
 /** jcode's `usage --json`, parsed by the desktop's `accounts::merge_usage`. */

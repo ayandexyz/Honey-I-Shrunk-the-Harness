@@ -84,7 +84,6 @@ impl ResetProvider {
 }
 
 impl BankedReset {
-    #[cfg(any(test, feature = "test-support"))]
     fn parse(value: &serde_json::Value) -> Option<Self> {
         let provider = match value.get("provider")?.as_str()? {
             "openai" => ResetProvider::OpenAi,
@@ -462,18 +461,27 @@ fn shared_poller() -> &'static Poller {
 }
 
 pub fn fetch() -> Option<Vec<Account>> {
-    // ponytail: freecode has no `usage --json` yet (see MIGRATION_JCODE_CLI.md),
-    // so accounts show auth status only, no quota/limits, until it exists.
-    let output = crate::platform::no_console_window(&mut std::process::Command::new(
-        crate::platform::companion_executable("freecode"),
-    ))
-    .args(["auth", "status", "--json"])
-    .output()
-    .ok()?;
-    if !output.status.success() {
-        return None;
+    let run = |args: &[&str]| {
+        let output = crate::platform::no_console_window(&mut std::process::Command::new(
+            crate::platform::companion_executable("freecode"),
+        ))
+        .args(args)
+        .output()
+        .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let mut accounts = parse(&run(&["auth", "status", "--json"])?)?;
+    // Quota bars: `freecode usage --json` speaks jcode's usage schema. A core
+    // without the command (older than 2026-12-22) or a failed check leaves the
+    // auth rows as they are; core caches checks, so this 60s poll rarely
+    // reaches a provider.
+    if let Some(usage) = run(&["usage", "--json"]) {
+        merge_usage(&mut accounts, &usage);
     }
-    parse(&String::from_utf8_lossy(&output.stdout))
+    Some(accounts)
 }
 
 /// Parse the complete CLI catalog, with connected providers first.
@@ -513,9 +521,6 @@ pub fn merge_usage_for_tests(accounts: &mut [Account], json: &str) {
 
 /// Merge the usage command's provider reports into the canonical auth rows.
 /// The usage schema predates stable provider ids, so names are normalized here.
-/// No production caller since `fetch()` dropped `usage --json` (freecode has
-/// no equivalent yet, see MIGRATION_JCODE_CLI.md) — kept test-only.
-#[cfg(any(test, feature = "test-support"))]
 fn merge_usage(accounts: &mut [Account], json: &str) {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {
         return;
@@ -590,7 +595,6 @@ fn merge_usage(accounts: &mut [Account], json: &str) {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
 fn usage_provider_matches(account: &Account, provider_name: &str) -> bool {
     let name = provider_name.to_ascii_lowercase();
     match account.id.as_str() {
@@ -985,6 +989,33 @@ mod tests {
             spent.next_available_at.as_deref(),
             Some("2099-01-08T00:00:00Z")
         );
+    }
+
+    #[test]
+    fn freecode_usage_json_lands_on_freecodes_catalogue_ids() {
+        // `freecode auth status --json` ids, and `freecode usage --json` as
+        // core prints it (apps/core/src/usage-limits/index.ts `toJcodeJson`).
+        let mut accounts = parse(
+            r#"{"providers":[
+                {"id":"anthropic","status":"available","auth_kind":"OAuth"},
+                {"id":"minimax","status":"available","auth_kind":"API key"},
+                {"id":"minimax-cn","status":"not_configured","auth_kind":"API key"},
+                {"id":"openai","status":"available","auth_kind":"OAuth"}]}"#,
+        )
+        .unwrap();
+        merge_usage(
+            &mut accounts,
+            r#"{"providers":[
+                {"provider_name":"Anthropic (Claude)","limits":[{"name":"Session (5-hour)","usage_percent":43,"reset_in":"1h 39m"},{"name":"Weekly (7-day)","usage_percent":15,"reset_in":"6d 8h"}],"extra_info":[["Plan","Pro"],["Checked","2026-12-21T19:31:43.391Z"]]},
+                {"provider_name":"MiniMax","limits":[{"name":"Session (5-hour)","usage_percent":36,"reset_in":"1h 39m"}],"extra_info":[["Plan","Token Plan"]]},
+                {"provider_name":"OpenAI (ChatGPT)","limits":[],"extra_info":[],"error":"Offline: Couldn't reach ChatGPT's usage endpoint."}]}"#,
+        );
+        let by_id = |id: &str| accounts.iter().find(|a| a.id == id).unwrap();
+        assert_eq!(by_id("anthropic").active_limits().unwrap().len(), 2);
+        assert_eq!(by_id("anthropic").limits[0].reset_in.as_deref(), Some("1h 39m"));
+        assert_eq!(by_id("minimax").limits[0].usage_percent, 36.);
+        assert!(by_id("minimax-cn").usage_reports.is_empty(), "MiniMax is the minimax.io account only");
+        assert!(by_id("openai").usage_reports[0].usage_error().is_some(), "why the meter is empty");
     }
 
     #[test]
