@@ -28,6 +28,7 @@ import { agentsCommand } from "./commands/agents.js";
 import { evalCommand } from "./commands/eval.js";
 import { uninstallCommand } from "./commands/uninstall.js";
 import { authCommand } from "./commands/auth.js";
+import { usageCommand } from "./commands/usage.js";
 
 // ANSI color codes
 const yellowBright = "\x1b[93m";
@@ -127,6 +128,7 @@ export function createCli(extraCommands: CommandModule[] = []) {
     .command(agentsCommand as CommandModule)
     .command(evalCommand as CommandModule)
     .command(authCommand)
+    .command(usageCommand as CommandModule)
     .command(uninstallCommand)
     .strict();
 

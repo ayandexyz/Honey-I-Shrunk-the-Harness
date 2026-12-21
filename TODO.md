@@ -11,6 +11,16 @@ be "fixed" → `docs/DECISIONS.md`.
 
 ## Small known limitations
 
+### `SessionManager` "limit keeps the most recently updated sessions" is flaky (found 2026-12-22)
+
+**Status:** real fix (test).
+
+`session/manager.test.ts`: `start(Older)`, `start(Newer)`, `rename(Older)` run
+inside one millisecond, so the `updatedAt` stamps tie and `list({ limit: 1 })`
+returns whichever sorts first: 4 of 5 isolated runs returned "Newer". The
+manager is right; the test needs distinct timestamps (an injected clock, or a
+1 ms wait before the rename).
+
 ### A memory extraction that always fails is invisible (found 2026-12-06)
 
 **Status:** real fix.

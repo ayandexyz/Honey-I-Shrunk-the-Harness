@@ -140,6 +140,7 @@ left out.
 | `FREECODE_SNAPSHOTS_HOME` | `$FREECODE_HOME/snapshots` | Where checkpoint shadow repos live. |
 | `FREECODE_RUNS_HOME` | `~/.freecode/runs` | Where overnight-run manifests and sidecars live. |
 | `FREECODE_BACKGROUND_DIR` | `~/.freecode/background` | Ledger of running background agents and shells, for reporting lost ones after a restart. |
+| `FREECODE_USAGE_LIMITS_DIR` | `~/.freecode/usage-limits` | Last good subscription limits per account for `freecode usage` (no credentials stored; files are 0600). |
 | `FREECODE_ROOT` | current dir | Dev only: where the TUI looks for the monorepo when it spawns core from source. |
 
 ## TUI, install and updates

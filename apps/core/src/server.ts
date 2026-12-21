@@ -1256,6 +1256,14 @@ export const methodHandlers: Record<
     return readDailyUsage();
   },
 
+  // Subscription limits for the frontends' footers. Reads credentials and
+  // asks providers; it boots none of the agent backend.
+  "usage.limits": async (params: Record<string, unknown>): Promise<unknown[]> => {
+    const { collectUsage } = await import("./usage-limits/index.js");
+    const { providers, force } = params as { providers?: string[]; force?: boolean };
+    return collectUsage({ providers, force: force === true });
+  },
+
   // --- Background shells (TUI shells panel) --------------------------------
   // peek, never get: an IPC poll from a panel the user opened must not create
   // a registry for a session that never started one.

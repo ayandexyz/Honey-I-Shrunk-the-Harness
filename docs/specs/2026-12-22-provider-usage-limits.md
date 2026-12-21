@@ -1,7 +1,7 @@
 # Provider usage limits (`freecode usage`)
 
-**Status:** spec, 2026-12-22. Phase 0 built 2026-12-22 (§4 snapshot + refresh
-script). Branch `feat/usage-limits`.
+**Status:** spec, 2026-12-22. Phases 0–1 built 2026-12-22 (§4 snapshot +
+refresh script; §5 collectors, cache, CLI, IPC). Branch `feat/usage-limits`.
 
 Show each provider subscription's live limits (the 5-hour session and the
 weekly window, with time to reset) in every frontend, starting with the
@@ -78,9 +78,17 @@ does:
 
 | provider | freecode's own | fallbacks (Omarchy's order) |
 |---|---|---|
-| claude | Anthropic OAuth (`providers/auth-store.ts`) | Claude Code's login |
-| minimax | `MINIMAX_API_KEY` / config key | `mmx` CLI (`~/.mmx/config.json`), opencode |
-| codex | OpenAI OAuth (`providers/openai-oauth.ts`) | Codex CLI (§9 Q1) |
+| claude | Anthropic OAuth (`providers/auth-store.ts`) | Claude Code's `~/.claude/.credentials.json` |
+| minimax | `MINIMAX_API_KEY`, then `providers.minimax*` in config | `mmx` CLI (`~/.mmx/config.json`), opencode/pi `auth.json` |
+| codex | OpenAI OAuth (`providers/openai-oauth.ts`) | none (§9 Q1) |
+
+**Claude is read-only.** A usage check never imports a login or refreshes a
+token: `getAnthropicAccessToken()` would import Claude Code's login into
+`~/.freecode/auth.json` and refresh it, and Anthropic rotates refresh tokens,
+so a background poll could sign Claude Code out. Upstream holds the same line
+("only the Claude Code CLI can mint one"). The first unexpired token is used;
+none → the last good limits, stale, "Limits paused". Codex may refresh: the
+token is FreeCode's own and never Codex's.
 
 A credential is only ever **read** and sent to its own provider's endpoint.
 Nothing is written to another tool's files, and no token is logged or put in
@@ -123,8 +131,18 @@ Same convention as `vendor/jcode` (`vendor/README.md`):
   region (`api.minimax.io`, `api.minimaxi.com`); the general model's
   `remains_time` / `end_time` and their weekly counterparts give the two
   windows.
-- **Codex**: upstream asks a spawned `codex app-server` for
-  `account/rateLimits/read` (primary/secondary buckets). §9 Q1.
+- **Codex**: `GET https://chatgpt.com/backend-api/wham/usage` with
+  FreeCode's own ChatGPT login (bearer, `chatgpt-account-id`, `originator`);
+  `rate_limit.primary_window` / `secondary_window` (`used_percent`,
+  `limit_window_seconds`, `reset_at`), labelled as upstream labels
+  app-server windows. Upstream spawns `codex app-server` instead (§9 Q1).
+
+**Phase 1 result (2026-12-22, this machine):** run within the same minute as
+`omarchy-agent-usage-update --force`, every window agreed exactly: Claude 5h
+43% → 21:10:00Z and week 15% → 12-28 06:00Z; MiniMax 5h 36% → 21:10:54.135Z
+and week 62% → 12-26 12:24:15.627Z; ChatGPT 720h 3% → 01-02 05:30:34Z. Not
+ported yet: opencode's database as a MiniMax key source (its `auth.json` is
+read), model-scoped Codex buckets (`additional_rate_limits` was null here).
 
 ## 6. Frontends
 
@@ -140,7 +158,7 @@ Same convention as `vendor/jcode` (`vendor/README.md`):
 | Phase | What | Exit |
 |---|---|---|
 | 0 | This spec, `vendor/omarchy-agents` at `b138f8af`, the refresh script | ✅ 2026-12-22 |
-| 1 | `usage-limits/` for Claude, MiniMax, Codex; cache; CLI + IPC | on this machine, `freecode usage` agrees with Omarchy's records (`~/.local/state/omarchy/agents/usage/`) within a refresh; parsers tested on fixtures |
+| 1 | `usage-limits/` for Claude, MiniMax, Codex; cache; CLI + IPC | ✅ 2026-12-22: agrees exactly with Omarchy at the same minute (§5); 23 tests |
 | 2 | Desktop wiring | the footer shows live meters for the providers signed in |
 | 3 | Other subscription providers, one at a time, by demand | each against its upstream fixture |
 | 4 | TUI segment | — |
@@ -153,11 +171,10 @@ freecode already folds its own rollout logs).
 
 ## 9. Open questions
 
-1. **Codex source.** Spawning `codex app-server` works only with Codex
-   installed. FreeCode has its own ChatGPT OAuth login; whether the ChatGPT
-   backend reports the same windows to that token (a usage endpoint, or the
-   rate-limit headers on a Codex response) needs checking live. Prefer our
-   own login; fall back to the app-server when Codex is installed.
+1. ~~**Codex source.**~~ **Answered 2026-12-22:** `wham/usage` answers
+   FreeCode's own ChatGPT login with the windows upstream's app-server gives
+   (3% of 720h, same reset to the second). No app-server fallback: a user
+   with Codex but no FreeCode login runs `freecode auth login openai`.
 2. **Anthropic OAuth.** Reading the usage endpoint with the subscription
    token is the same token use the OAuth provider already does; the ToS note
    in `2026-09-05-anthropic-oauth-provider.md` §0.1 applies unchanged.

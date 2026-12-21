@@ -473,6 +473,11 @@ export const METHODS = {
     params: undefined,
     result: [] as { date: string; tokencount: number }[],
   },
+  // Each signed-in subscription's live limits (spec 2026-12-22-provider-usage-limits).
+  "usage.limits": {
+    params: {} as { providers?: string[]; force?: boolean },
+    result: [] as import("../types.js").ProviderUsage[],
+  },
   // Background shells. `shells.output` is a POSITIONAL read (cursor in, cursor
   // out) and deliberately does not touch the model's `bashoutput` cursor —
   // opening the panel must not consume output the model has not seen.
@@ -947,6 +952,7 @@ export const REQUIRED_PARAMS: Record<
   "permission.reject": { requestId: "string" },
   "context.stats": { sessionId: "string" },
   "usage.get": {},
+  "usage.limits": {},
   "shells.list": { sessionId: "string" },
   "shells.output": { sessionId: "string", shellId: "string" },
   "shells.kill": { sessionId: "string", shellId: "string" },

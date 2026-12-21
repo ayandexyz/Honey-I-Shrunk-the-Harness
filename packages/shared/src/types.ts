@@ -624,3 +624,33 @@ export interface SettingView {
   /** Why it cannot be changed from the panel (env var or project file). */
   locked?: string;
 }
+
+// --- Provider usage limits (spec 2026-12-22-provider-usage-limits.md §3.1) ---
+
+export interface UsageLimitWindow {
+  /** "Session (5-hour)", "Weekly (7-day)", "720h window". */
+  label: string;
+  /** Share used, 0–1. */
+  percent: number;
+  /** ISO time the window resets, when the provider says. */
+  resetsAt?: string;
+}
+
+/** One signed-in subscription's live limits (`usage.limits`, `freecode usage`). */
+export interface ProviderUsage {
+  /** "claude" | "minimax" | "codex". */
+  id: string;
+  /** Matched by the desktop's `usage_provider_matches`: "Anthropic (Claude)". */
+  name: string;
+  /** "Max", "Token Plan", "Free". */
+  plan?: string;
+  limits: UsageLimitWindow[];
+  /** ISO time `limits` were last measured. */
+  fetchedAt?: string;
+  /** This check failed; `limits` are the last good ones (or none). */
+  stale: boolean;
+  /** Short and user-facing: "Sign-in required", "Limits paused". */
+  status?: string;
+  /** What to do about `status`. */
+  help?: string;
+}

@@ -13,6 +13,8 @@ export type {
   CommandInfo,
   ProviderInfo,
   ProviderStatus,
+  ProviderUsage,
+  UsageLimitWindow,
   WebCredentialSpec,
   WebCredentials,
   ProviderDefinition,
