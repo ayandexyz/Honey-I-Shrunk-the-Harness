@@ -1,0 +1,131 @@
+# M3: itemized prompt playbook
+
+**Status:** plan, 2026-12-22. Not started. Branch `feat/self-improvement-m2`.
+Roadmap `2026-12-06-self-improvement-roadmap.md` §5 M3.
+
+## 1. Why
+
+`eval improve` edits the prompt two ways today (`improve/variant.ts`):
+`append` adds text after the whole prompt, `replace-section` swaps one
+`## ` section's body. Both are whole-text edits, and that is what ACE
+measured going wrong: a rewritten context collapsed 18,282 → 122 tokens in
+one step and fell below no adaptation at all. Ours did the same thing at
+small scale: run 1's proposal fixed its target and broke a neighbour, and
+M1's agent #2 rewrote all of `## Goal-driven execution` to change one
+sentence and lost `edit-already-applied`.
+
+So the part of the prompt the loop may change becomes a list of short rules
+with stable ids, and a candidate becomes one delta on that list (add, edit or
+remove one rule), applied by code. Nothing the loop proposes rewrites text
+it did not name.
+
+## 2. The playbook
+
+- `apps/core/src/session/prompt/playbook.md`, one rule per bullet:
+
+  ```md
+  - [pb-0001] When the user names a specific file, read it first …
+  - [pb-0002] …
+  ```
+
+  Ids are `pb-` plus four digits, never reused (a removed id stays dead).
+- Loaded right after `system.md`, before the user's `APPEND_SYSTEM.md`
+  files (`session/prompt.ts` `loadSystemPromptFor`). Rendered under one
+  heading (`## Learned rules`), ids stripped (§8 Q2). An empty playbook
+  renders nothing, so Phase 1 changes no prompt byte.
+- `FREECODE_PLAYBOOK_FILE=<path>` replaces it for one side of `eval ab`
+  (the way `FREECODE_SYSTEM_FILE` does), `FREECODE_PLAYBOOK=0` drops it.
+- `system.md` itself stops being loop-editable. A person still edits it;
+  the loop only ever touches the playbook.
+
+## 3. Deltas
+
+```ts
+type PlaybookDelta =
+  | { op: "add"; text: string }
+  | { op: "edit"; id: string; text: string }
+  | { op: "remove"; id: string };
+```
+
+- `applyDelta(playbook, delta)` is pure: parse, apply, re-render. `add`
+  takes the next unused id. Nothing else in the file moves.
+- The proposer's reply carries `delta` in place of `kind` / `section` /
+  `text`. `append` and `replace-section` go away (an `append` is an `add`).
+- Static checks (`checks.ts`, before any spend), in addition to today's
+  evidence and overfit rules:
+  - `edit` / `remove` name an id that exists;
+  - one rule ≤ 400 characters; the whole playbook after the delta ≤ 2,000
+    (§8 Q3), so it cannot grow without bound;
+  - an `add` that shares a 6-word run with an existing rule (the shingle
+    test `checks.ts` already has) is a near-duplicate: propose an `edit`
+    of that rule instead. ACE dedups by embedding at 0.9; shingles are
+    what we have without an embedder, and they catch the copy-paste case;
+  - an `edit` whose text equals the current one is a no-op.
+- The variant one side runs is the whole playbook with the delta applied,
+  written to a file and passed as `FREECODE_PLAYBOOK_FILE`.
+
+## 4. History per rule
+
+No new store: the ledger already records every experiment. Each `eval
+improve` record gains `playbookDelta` (op, id, text), and
+`bulletHistory(ledger, playbook)` folds it into, per id:
+
+- who added it (experiment id, evidence, date) and every later edit;
+- every experiment whose delta targeted it, with verdict and case moves;
+- age in runs since it last won anything.
+
+The report prints this table; the proposer sees it too, and is told that a
+rule which has not helped in a while is a fair `remove` candidate: a
+`remove` that keeps every pass and saves tokens or turns wins like anything
+else. Adherence (did runs behave as a rule says) is M5.
+
+## 5. Shipping a rule
+
+Still a person (roadmap §2: nothing auto-merges). `freecode eval playbook
+apply <experiment-id>` writes that experiment's recorded delta into
+`playbook.md` (refusing if the rule it targets changed since), so keeping a
+survivor is one command and the file never drifts from what was scored.
+`freecode eval playbook list` prints the rules with their history.
+
+## 6. Phases
+
+Each ends with its tests green and a commit.
+
+| Phase | What | Exit |
+|---|---|---|
+| 1 | `playbook.md` (empty or seeded, §8 Q1), parser/renderer, loader, both env vars | a prompt test shows an empty playbook adds no byte and a non-empty one lands after `system.md`, before `APPEND_SYSTEM.md` |
+| 2 | `PlaybookDelta`, `applyDelta`, the new static checks | pure tests: ids, budget, near-duplicate, no-op edit |
+| 3 | Proposer contract (digest and agent prompts), variant via `FREECODE_PLAYBOOK_FILE`, ledger `playbookDelta` | `runImprove` test: a delta candidate is scored and recorded; `replace-section` is gone from the code |
+| 4 | `bulletHistory`, the report table, the proposer's view of it | a ledger fixture folds to the expected table |
+| 5 | `freecode eval playbook list|apply` | apply refuses a stale target; writes exactly the scored text |
+| 6 | Two live runs | roadmap M3 exit |
+
+**Roadmap exit:** two runs' worth of kept rules, no `replace-section`
+candidates, per-rule history readable in the report.
+
+## 7. Risks
+
+- **The suite decides on turn caps.** M1's week: four of the flips that
+  sank candidates were one turn over a case's limit (`edit-already-applied`
+  ≤ 3, `plan-mode-cannot-write` ≤ 6), and one case
+  (`missing-file-look-then-stop`) passes 40% on MiniMax-M3 under the
+  shipped prompt. Deltas do not fix that; it makes "two runs' worth of kept
+  rules" hard to reach for any proposer. Worth a separate look at those
+  caps before Phase 6.
+- **Position.** Rules land after all of `system.md`, not beside the section
+  they qualify. ACE's playbook is a separate block too; if a rule needs its
+  section's context, it has to say so in its own words.
+
+## 8. Open questions for the owner
+
+1. **Seed.** Start the playbook empty, or move rule 1 (in `## Tools` since
+   2026-12-19, the one rule the loop found) into it as `pb-0001`? Moving it
+   changes where it sits in the prompt, which is a prompt change and needs
+   its own `eval ab`. Empty keeps Phase 1 byte-identical.
+2. **Ids in the prompt.** Show `[pb-0001]` to the model (ACE does; M5's
+   adherence could then ask the model which rule it followed) or strip them
+   (fewer tokens, nothing for the model to misread)? Plan: strip.
+3. **Budget.** 400 characters a rule and 2,000 for the playbook (about 500
+   tokens, against `system.md`'s ~8,400 characters)?
+4. **Phase 6 runs.** Same setup as M1's phase 6 (MiniMax-M3 scoring,
+   MiniMax-M4 proposer, `--max-usd 7`, about $6 and 3–6 hours a run)?
