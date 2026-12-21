@@ -293,12 +293,16 @@ pnpm eval improve trajectory coding --model anthropic/claude-haiku-5-5 \
 Spec `docs/specs/2026-12-06-self-improving-harness.md`. Runs the shipped
 prompt on each suite's **search** split, shows a proposer model the failures
 (plus loop warnings and refusals from your own sessions), and scores each
-proposed system-prompt change with `eval ab`: first on the search split (must
+proposed change with `eval ab`. Since M3 (spec `2026-12-22-prompt-playbook.md`)
+a change is one **delta** on the learned-rules playbook
+(`apps/core/src/session/prompt/playbook.md`): add, edit or remove one rule,
+applied by code; `system.md` is context only. Each is scored first on the search split (must
 gain ≥2 passes — or lose none and take ≥10% fewer turns — no case down by more
 than one trial, cost ≤+10%), then on the
 **held-out** split the proposer never saw (must not lose passes). Nothing
-ships: survivors land in `experiments.jsonl` with `"verdict": null` and their
-variant file in `evals/prompt-variants/auto/`; losers are recorded as
+ships: survivors land in `experiments.jsonl` with `"verdict": null` (and the
+delta in `playbookDelta`) and their variant (the whole playbook with the delta
+applied) in `evals/prompt-variants/auto/`; losers are recorded as
 `rejected` with an `auto:` note. Report: `~/.freecode/improve/<run>/report.md`.
 
 | Flag | Does what |

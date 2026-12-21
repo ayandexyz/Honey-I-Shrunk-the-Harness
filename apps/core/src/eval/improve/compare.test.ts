@@ -35,8 +35,7 @@ const cand = (text: string, ids: number[]): Candidate => ({
   hypothesis: text,
   pattern: "p",
   evidence: ids.map((i) => `case:${SEARCH[i].id}`),
-  kind: "append",
-  text,
+  delta: { op: "add", text },
 });
 
 function deps(propose: Record<"digest" | "agent", () => Candidate[] | Error>): { deps: ImproveDeps; files: Map<string, string> } {
@@ -57,7 +56,7 @@ function deps(propose: Record<"digest" | "agent", () => Candidate[] | Error>): {
       loadEvents: () => [],
       systemMd: () => "# FreeCode\n",
       ledger: () => [],
-      priorVariants: () => [],
+      playbookMd: () => "",
       propose: reply("digest"),
       proposeAgent: reply("agent"),
       transcripts: async () => new Map(),

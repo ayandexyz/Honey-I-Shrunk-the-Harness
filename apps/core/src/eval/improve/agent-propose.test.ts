@@ -23,7 +23,7 @@ test("suite-qualified labels, as the workdir's folders invite, are cited as case
   const raw = JSON.stringify({
     candidates: [
       {
-        hypothesis: "h", pattern: "p", kind: "append", text: "t",
+        hypothesis: "h", pattern: "p", delta: { op: "add", text: "t" },
         evidence: ["case:trajectory/a", "case:b", "signal:warn:x"],
         manifest: { rootCause: "r", targets: ["case:coding/c"], atRisk: ["case:d"] },
       },

@@ -14,7 +14,8 @@ export function renderReadme(o: { rules: string; index: readonly CaseIndexRow[];
     "# Workdir for proposing system-prompt changes",
     "Everything here is read-only evidence from the current prompt's baseline run.",
     [
-      "- `system.md`: the prompt you are improving.",
+      "- `system.md`: the rest of the system prompt, context only: you cannot change it.",
+      "- `playbook.md`: the learned rules, with ids: what your changes add to, edit or remove.",
       "- `ledger.md`: changes already tried, with their verdicts.",
       "- `cases/<suite>/<id>/case.md`: a case's prompt, what it checks, fixture files, and each trial's outcome.",
       "- `cases/<suite>/<id>/trial-<n>.md`: one trial's full transcript, tool calls and results included.",
@@ -31,7 +32,7 @@ export function renderReadme(o: { rules: string; index: readonly CaseIndexRow[];
     "## Manifest",
     [
       "Every change carries a \"manifest\" object INSIDE its own candidate object, as its last field. The whole reply has this shape:",
-      '{"candidates":[{"hypothesis":"…","pattern":"…","evidence":["case:<id>","case:<id>"],"kind":"append","text":"…","manifest":{"rootCause":"one sentence","targets":["case:<id>"],"atRisk":["case:<id>"],"readFiles":["cases/<suite>/<id>/trial-<n>.md"]}}]}',
+      '{"candidates":[{"hypothesis":"…","pattern":"…","evidence":["case:<id>","case:<id>"],"delta":{"op":"add","text":"…"},"manifest":{"rootCause":"one sentence","targets":["case:<id>"],"atRisk":["case:<id>"],"readFiles":["cases/<suite>/<id>/trial-<n>.md"]}}]}',
       "- evidence, targets and atRisk name cases as `case:<id>`, the folder name without the suite (the \"cite as\" column above).",
       "- targets: cases you predict it fixes or makes faster. atRisk: cases it might break. Only case ids that appear in this directory.",
       "- readFiles: the files your proposal rests on. Cite only files you actually read.",

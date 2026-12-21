@@ -16,6 +16,7 @@ import type { SerializedMessage } from "../../../session/store.js";
 import type { ExperimentRecord } from "../../experiments.js";
 import type { CaseResult, EvalCase, TrialResult } from "../../types.js";
 import type { BaselineRecord } from "../baseline.js";
+import { playbookForProposer } from "../propose-prompt.js";
 import { redactHeldOut } from "../split.js";
 import { renderReadme } from "./readme.js";
 import { cutMiddle, renderTranscript, scrub, type RenderOptions } from "./transcript.js";
@@ -35,6 +36,8 @@ export interface WorkdirInput extends RenderOptions {
   /** A session's stored messages, or null when it is gone. */
   messages(sessionId: string): SerializedMessage[] | null;
   systemMd: string;
+  /** The shipped playbook: the rules a candidate may change, with their ids. */
+  playbookMd: string;
   /** The proposer's rules and reply format (`PROPOSER_SYSTEM`). */
   rules: string;
   ledgerMd: string;
@@ -125,6 +128,7 @@ function priorMd(r: ExperimentRecord, input: WorkdirInput): string {
 export function buildWorkdir(input: WorkdirInput): Workdir {
   const files = new Map<string, string>([
     ["system.md", input.systemMd],
+    ["playbook.md", playbookForProposer(input.playbookMd)],
     ["ledger.md", input.ledgerMd],
   ]);
   const index: CaseIndexRow[] = [];

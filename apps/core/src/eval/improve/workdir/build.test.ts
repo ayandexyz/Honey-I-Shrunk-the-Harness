@@ -27,6 +27,7 @@ function input(results: Array<[EvalCase, CaseResult]>, over: Partial<WorkdirInpu
     baseline,
     messages: (id) => [{ id: "m", role: "assistant", timestamp: 0, parts: [{ type: "text", content: `said in ${id}` }] } as SerializedMessage],
     systemMd: "# FreeCode",
+    playbookMd: "- [pb-0001] Read first.\n",
     rules: "RULES",
     ledgerMd: "(empty)",
     ledger: [],

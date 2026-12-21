@@ -62,11 +62,16 @@ export interface ExperimentRecord {
   /** The `eval improve` run, and which split this entry scored. */
   improveRun?: string;
   improveStage?: "search" | "heldOut";
+  /**
+   * The playbook change this entry scored (spec 2026-12-22-prompt-playbook
+   * §4): `id` is the rule it touched, the one an add was given included.
+   */
+  playbookDelta?: { op: "add" | "edit" | "remove"; id: string; text?: string };
 }
 
 /** What `eval improve` adds to an entry; a person's `eval ab` passes none. */
 export type ExperimentExtra = Partial<
-  Pick<ExperimentRecord, "verdict" | "note" | "source" | "improveRun" | "improveStage">
+  Pick<ExperimentRecord, "verdict" | "note" | "source" | "improveRun" | "improveStage" | "playbookDelta">
 >;
 
 export function experimentsPath(): string {

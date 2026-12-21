@@ -1,18 +1,18 @@
 // =============================================================================
 // Static checks on a proposed prompt change — run before any eval spend.
-// Spec: docs/specs/2026-12-06-self-improving-harness.md §4.4
+// Spec: docs/specs/2026-12-06-self-improving-harness.md §4.4; the delta rules
+// (ids, budget, near-duplicates) are 2026-12-22-prompt-playbook.md §3.
 //
 // The overfit tripwire is checked against EVERY case, held-out included, and
 // its reason never says which case matched: a reason that named a held-out
 // case would leak it to whoever reads the report back into a proposer.
 // =============================================================================
 
-import type { Candidate } from "./candidate.js";
-import { buildVariant, sectionBodies } from "./variant.js";
+import { candidateText, type Candidate } from "./candidate.js";
+import { checkDelta, type PlaybookDelta } from "./delta.js";
+import { shingles, type CheckResult } from "./shingles.js";
 
-export const APPEND_MAX_CHARS = 1500;
-/** Words in a row shared with a case's text that count as quoting it. */
-export const SHINGLE_WORDS = 6;
+export { SHINGLE_WORDS, type CheckResult } from "./shingles.js";
 /**
  * Fixture names too generic to mean a case: a rule about AGENTS.md or
  * package.json is about every repo.
@@ -36,28 +36,13 @@ export interface CheckContext {
   cases: CaseText[];
   /** What the proposer was shown: `case:<id>` / `signal:<name>` → kind. */
   citable: ReadonlyMap<string, EvidenceKind>;
-  systemMd: string;
-  /** Contents of every variant file the ledger already ran. */
-  priorVariants: string[];
+  /** The shipped playbook a delta applies to. */
+  playbookMd: string;
+  /** Every playbook delta the ledger already ran (`ExperimentRecord.playbookDelta`). */
+  priorDeltas: ReadonlyArray<{ op: PlaybookDelta["op"]; id: string; text?: string }>;
 }
 
-export type CheckResult = { ok: true } | { ok: false; reason: string };
-
-const words = (t: string) => t.toLowerCase().match(/[a-z0-9_]+/g) ?? [];
 const normalise = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
-
-function shingles(text: string): Set<string> {
-  const w = words(text);
-  const out = new Set<string>();
-  for (let i = 0; i + SHINGLE_WORDS <= w.length; i++) out.add(w.slice(i, i + SHINGLE_WORDS).join(" "));
-  return out;
-}
-
-/** Two texts share a run of `SHINGLE_WORDS` words: one quotes the other. */
-export function sharesRun(a: string, b: string): boolean {
-  const mine = shingles(a);
-  return [...shingles(b)].some((s) => mine.has(s));
-}
 
 function quotesACase(text: string, cases: readonly CaseText[]): boolean {
   const lower = text.toLowerCase();
@@ -74,16 +59,8 @@ function quotesACase(text: string, cases: readonly CaseText[]): boolean {
 }
 
 export function checkCandidate(c: Candidate, ctx: CheckContext): CheckResult {
-  if (c.kind === "append" && c.text.length > APPEND_MAX_CHARS) {
-    return { ok: false, reason: `append is ${c.text.length} chars, over ${APPEND_MAX_CHARS}` };
-  }
-  if (c.kind === "replace-section") {
-    const old = sectionBodies(ctx.systemMd).get(c.section ?? "");
-    if (old === undefined) return { ok: false, reason: `no section "${c.section}" in system.md` };
-    if (c.text.length > old.length + APPEND_MAX_CHARS) {
-      return { ok: false, reason: `replacement grows the section by over ${APPEND_MAX_CHARS} chars` };
-    }
-  }
+  const delta = checkDelta(c.delta, ctx.playbookMd);
+  if (!delta.ok) return delta;
 
   const cited = [...new Set(c.evidence)];
   const unknown = cited.filter((e) => !ctx.citable.has(e));
@@ -93,13 +70,17 @@ export function checkCandidate(c: Candidate, ctx: CheckContext): CheckResult {
     return { ok: false, reason: "a rule for one case: needs two failing or slow cases or signals (§4.3)" };
   }
 
-  if (quotesACase(c.text, ctx.cases)) {
+  if (quotesACase(candidateText(c), ctx.cases)) {
     return { ok: false, reason: "overfit tripwire: quotes an eval case (id, fixture or prompt text)" };
   }
 
-  const built = normalise(buildVariant(c, ctx.systemMd));
-  if (ctx.priorVariants.some((p) => normalise(p) === built)) {
-    return { ok: false, reason: "already run: the ledger has this exact variant" };
-  }
+  // An add is the same change whatever id it would get; an edit or remove is
+  // the same change only on the same rule.
+  const d = c.delta;
+  const text = normalise(candidateText(c));
+  const ran = ctx.priorDeltas.some(
+    (p) => p.op === d.op && (d.op === "add" || p.id === d.id) && normalise(p.text ?? "") === text,
+  );
+  if (ran) return { ok: false, reason: "already run: the ledger has this exact delta" };
   return { ok: true };
 }

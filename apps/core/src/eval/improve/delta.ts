@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { parsePlaybook, renderPlaybook, RULE_ID, type PlaybookRule } from "../../session/playbook.js";
-import { sharesRun, type CheckResult } from "./checks.js";
+import { sharesRun, type CheckResult } from "./shingles.js";
 
 export type PlaybookDelta =
   | { op: "add"; text: string }

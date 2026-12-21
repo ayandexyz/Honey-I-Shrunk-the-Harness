@@ -12,6 +12,7 @@ import { getProvider, type ProviderId } from "../../providers/index.js";
 import type { ExecuteUsage } from "../../providers/types.js";
 import type { ExperimentRecord } from "../experiments.js";
 import type { Candidate } from "./candidate.js";
+import type { PlaybookDelta } from "./delta.js";
 import { parseManifest } from "./manifest.js";
 import { buildProposerPrompt, PROPOSER_SYSTEM } from "./propose-prompt.js";
 
@@ -25,6 +26,7 @@ export type Complete = (
 
 export interface ProposeInput {
   systemMd: string;
+  playbookMd: string;
   evidenceMd: string;
   ledger: readonly ExperimentRecord[];
   maxCandidates: number;
@@ -53,22 +55,29 @@ export function providerComplete(provider: string, model: string): Complete {
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 
+/** `{"op":"add","text"}` / `{"op":"edit","id","text"}` / `{"op":"remove","id"}`; whether the id exists is `checkDelta`'s call. */
+export function toDelta(v: unknown): PlaybookDelta | string {
+  if (!v || typeof v !== "object") return "missing delta";
+  const d = v as Record<string, unknown>;
+  const id = typeof d.id === "string" ? d.id.trim() : "";
+  if (d.op === "add") return str(d.text) ? { op: "add", text: d.text.trim() } : "add without text";
+  if (d.op === "edit") return !id ? "edit without id" : str(d.text) ? { op: "edit", id, text: d.text.trim() } : "edit without text";
+  if (d.op === "remove") return id ? { op: "remove", id } : "remove without id";
+  return `unknown delta op ${String(d.op)}`;
+}
+
 function toCandidate(v: unknown): Candidate | string {
   if (!v || typeof v !== "object") return "not an object";
   const o = v as Record<string, unknown>;
-  for (const k of ["hypothesis", "pattern", "kind"] as const) if (!str(o[k])) return `missing ${k}`;
-  if (o.kind !== "append" && o.kind !== "replace-section") return `unknown kind ${String(o.kind)}`;
-  if (typeof o.text !== "string") return "missing text";
-  if (o.kind === "append" && !str(o.text)) return "empty append";
-  if (o.kind === "replace-section" && !str(o.section)) return "replace-section without section";
+  for (const k of ["hypothesis", "pattern"] as const) if (!str(o[k])) return `missing ${k}`;
+  const delta = toDelta(o.delta);
+  if (typeof delta === "string") return delta;
   if (!Array.isArray(o.evidence) || !o.evidence.every(str)) return "evidence is not a list of labels";
   return {
     hypothesis: (o.hypothesis as string).trim(),
     pattern: (o.pattern as string).trim(),
     evidence: (o.evidence as string[]).map((e) => e.trim()),
-    kind: o.kind,
-    ...(o.kind === "replace-section" ? { section: (o.section as string).trim() } : {}),
-    text: o.text,
+    delta,
   };
 }
 

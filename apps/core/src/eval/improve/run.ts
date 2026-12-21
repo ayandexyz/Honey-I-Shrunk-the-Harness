@@ -16,7 +16,7 @@ import type { EvalCase } from "../types.js";
 import { BASELINE_FILE, baselineRecord, type BaselineRun } from "./baseline.js";
 import { Budget } from "./budget.js";
 import type { Candidate } from "./candidate.js";
-import { checkContextFor, gatherEvidence, proposeCandidates } from "./prepare.js";
+import { checkContextFor, gatherEvidence, promptFiles, proposeCandidates } from "./prepare.js";
 import type { ProposeInput, ProposeResult } from "./propose.js";
 import { renderEvidence } from "./render.js";
 import { splitSuite, type SuiteSplit } from "./split.js";
@@ -62,8 +62,9 @@ export interface ImproveDeps {
   realSessions(sinceDays: number): Array<{ id: string; events: RolloutEvent[] }>;
   loadEvents(sessionId: string): RolloutEvent[] | null;
   systemMd(): string;
+  /** The shipped playbook.md, the file candidates change. */
+  playbookMd(): string;
   ledger(): ExperimentRecord[];
-  priorVariants(): string[];
   propose(input: Omit<ProposeInput, "complete">): Promise<ProposeResult>;
   proposeAgent(input: { workdir: string; maxCandidates: number }): Promise<ProposeResult>;
   /** Stored messages per session id; a missing session is simply absent. */
@@ -139,8 +140,8 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
   const evidenceMd = renderEvidence(input);
   deps.writeFile(`${o.runDir}/evidence.md`, evidenceMd);
 
-  const systemMd = deps.systemMd();
-  const proposed = await proposeCandidates(o, deps, baseline, splits, evidenceMd, systemMd);
+  const prompt = promptFiles(deps);
+  const proposed = await proposeCandidates(o, deps, baseline, splits, evidenceMd, prompt);
   deps.writeFile(`${o.runDir}/proposer.txt`, proposed.raw);
   result.proposeErrors = proposed.errors;
   result.proposerCostUsd = deps.proposerCost(proposed);
@@ -149,7 +150,7 @@ export async function runImprove(o: ImproveOptions, deps: ImproveDeps): Promise<
     return stop("proposer cost unknown (unpriced model): --max-usd cannot be kept");
   }
 
-  const ctx = checkContextFor(cases.values(), input, systemMd, deps);
+  const ctx = checkContextFor(cases.values(), input, prompt, deps);
   const projection = {
     searchUsd: baseline.costUsd === undefined ? undefined : 2 * baseline.costUsd,
     searchTrials: 2 * baselineTrials,

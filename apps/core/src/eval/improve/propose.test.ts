@@ -8,8 +8,7 @@ const good = {
   hypothesis: "h",
   pattern: "p",
   evidence: ["case:a", "case:b"],
-  kind: "append",
-  text: "Do the thing.",
+  delta: { op: "add", text: "Do the thing." },
 };
 
 test("parses a bare reply, a fenced one, and one with prose around it", () => {
@@ -35,11 +34,13 @@ test("malformed candidates are dropped with a reason, the rest kept", () => {
       candidates: [
         good,
         { ...good, hypothesis: "" },
-        { ...good, kind: "rewrite" },
-        { ...good, kind: "replace-section" },
+        { ...good, delta: { op: "rewrite", text: "x" } },
+        { ...good, delta: undefined, kind: "append", text: "the old contract" },
         { ...good, evidence: "case:a" },
-        { ...good, text: "  " },
-        { ...good, kind: "replace-section", section: "## Tools", text: "" },
+        { ...good, delta: { op: "add", text: "  " } },
+        { ...good, delta: { op: "edit", text: "no id" } },
+        { ...good, delta: { op: "remove" } },
+        { ...good, delta: { op: "remove", id: " pb-0002 " } },
       ],
     }),
     5,
@@ -47,12 +48,14 @@ test("malformed candidates are dropped with a reason, the rest kept", () => {
   assert.equal(candidates.length, 2);
   assert.deepEqual(errors, [
     "candidate 2: missing hypothesis",
-    "candidate 3: unknown kind rewrite",
-    "candidate 4: replace-section without section",
+    "candidate 3: unknown delta op rewrite",
+    "candidate 4: missing delta",
     "candidate 5: evidence is not a list of labels",
-    "candidate 6: empty append",
+    "candidate 6: add without text",
+    "candidate 7: edit without id",
+    "candidate 8: remove without id",
   ]);
-  assert.equal(candidates[1].section, "## Tools");
+  assert.deepEqual(candidates[1].delta, { op: "remove", id: "pb-0002" }, "whether the id exists is checkDelta's call");
 });
 
 test("candidates over the limit are reported, not silently cut", () => {
@@ -75,6 +78,7 @@ test("propose sends the evidence and returns usage alongside the parse", async (
   let seen = "";
   const result = await propose({
     systemMd: "## Tools\n\nUse tools.",
+    playbookMd: "- [pb-0004] Batch reads.\n",
     evidenceMd: "### case:a (coding) — passed 0/3",
     ledger: [],
     maxCandidates: 3,
@@ -85,12 +89,13 @@ test("propose sends the evidence and returns usage alongside the parse", async (
   });
   assert.match(seen, /at most 3 changes/);
   assert.match(seen, /case:a \(coding\)/);
+  assert.match(seen, /# Current playbook \(what you may change\)\n\n- \[pb-0004\] Batch reads\./, "the proposer sees ids, to edit by");
   assert.equal(result.candidates.length, 1);
   assert.equal(result.usage?.inputTokens, 10);
 });
 
 test("a manifest rides on its candidate; a malformed one is dropped and the candidate kept", () => {
-  const base = { hypothesis: "h", pattern: "p", evidence: ["case:a", "case:b"], kind: "append", text: "t" };
+  const base = { hypothesis: "h", pattern: "p", evidence: ["case:a", "case:b"], delta: { op: "add", text: "t" } };
   const { candidates, errors } = parseCandidates(
     JSON.stringify({ candidates: [{ ...base, manifest: { rootCause: "r", targets: ["case:a"] } }, { ...base, manifest: { targets: [] } }] }),
     4,

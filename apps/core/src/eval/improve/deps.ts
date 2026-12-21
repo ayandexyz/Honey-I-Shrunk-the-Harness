@@ -36,20 +36,19 @@ export function systemMdPath(): string {
   return path.join(evalRoot(), "apps", "core", "src", "session", "prompt", "system.md");
 }
 
+export function playbookMdPath(): string {
+  return path.join(evalRoot(), "apps", "core", "src", "session", "prompt", "playbook.md");
+}
+
 /** The prompt files one side of an experiment ran with, read back while they still exist. */
 function sideTexts(side: Record<string, unknown> | undefined): string[] {
   const out: string[] = [];
   for (const [k, v] of Object.entries(side ?? {})) {
-    if (!/SYSTEM_FILE$/.test(k) || typeof v !== "string") continue;
+    if (!/(SYSTEM|PLAYBOOK)_FILE$/.test(k) || typeof v !== "string") continue;
     const file = path.resolve(evalRoot(), v);
     if (fs.existsSync(file)) out.push(fs.readFileSync(file, "utf-8"));
   }
   return out;
-}
-
-/** Every variant file the ledger has already run, read back for the duplicate check. */
-function priorVariants(): string[] {
-  return loadExperiments().flatMap((r) => Object.values(r.sides ?? {}).flatMap(sideTexts));
 }
 
 /** Every case's opening prompt, across every suite in `evals/`. */
@@ -81,8 +80,8 @@ export function defaultDeps(proposer: string): ImproveDeps {
         .filter((s) => s.events.length > 0),
     loadEvents: (id) => loadSessionEvents(id)?.events ?? null,
     systemMd: () => fs.readFileSync(systemMdPath(), "utf-8"),
+    playbookMd: () => fs.readFileSync(playbookMdPath(), "utf-8"),
     ledger: loadExperiments,
-    priorVariants,
     propose: async (input) => {
       await initProviders();
       return propose({ ...input, complete: providerComplete(p.provider, p.model) });

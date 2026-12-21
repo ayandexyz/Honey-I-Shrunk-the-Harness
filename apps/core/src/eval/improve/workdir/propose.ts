@@ -10,6 +10,7 @@ import type { ExperimentRecord } from "../../experiments.js";
 import { baselineRecord, type BaselineRun } from "../baseline.js";
 import type { ProposeResult } from "../propose.js";
 import { ledgerSummary, PROPOSER_SYSTEM } from "../propose-prompt.js";
+import type { PromptFiles } from "../prepare.js";
 import type { ImproveDeps, ImproveOptions } from "../run.js";
 import { splitSide, type SuiteSplit } from "../split.js";
 import { buildWorkdir } from "./build.js";
@@ -23,7 +24,7 @@ export async function proposeFromWorkdir(
   splits: readonly SuiteSplit[],
   /** Already redacted of held-out ids (`run.ts`). */
   ledger: readonly ExperimentRecord[],
-  systemMd: string,
+  prompt: PromptFiles,
 ): Promise<ProposeResult> {
   const ids = baseline.suites.flatMap((s) =>
     s.results.flatMap((r) => r.trials.flatMap((t) => [...(t.earlierSessionIds ?? []), ...(t.sessionId ? [t.sessionId] : [])])),
@@ -32,7 +33,8 @@ export async function proposeFromWorkdir(
   const w = buildWorkdir({
     baseline: baselineRecord(baseline, o.model, o.trials, new Date().toISOString()),
     messages: (id) => transcripts.get(id) ?? null,
-    systemMd,
+    systemMd: prompt.systemMd,
+    playbookMd: prompt.playbookMd,
     rules: PROPOSER_SYSTEM,
     ledgerMd: ledgerSummary(ledger),
     ledger,

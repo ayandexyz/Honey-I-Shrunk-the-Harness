@@ -51,6 +51,16 @@ export function redactedLedger(deps: ImproveDeps, splits: readonly SuiteSplit[])
 
 export type ProposeOptions = Pick<ImproveOptions, "model" | "trials" | "runDir" | "candidates" | "proposerMode">;
 
+/** What the proposer reads of the prompt: system.md as context, the playbook it changes. */
+export interface PromptFiles {
+  systemMd: string;
+  playbookMd: string;
+}
+
+export function promptFiles(deps: ImproveDeps): PromptFiles {
+  return { systemMd: deps.systemMd(), playbookMd: deps.playbookMd() };
+}
+
 /** Propose with the chosen mode; `errors` includes the manifest notes. */
 export async function proposeCandidates(
   o: ProposeOptions,
@@ -58,13 +68,13 @@ export async function proposeCandidates(
   baseline: BaselineRun,
   splits: readonly SuiteSplit[],
   evidenceMd: string,
-  systemMd: string,
+  prompt: PromptFiles,
 ): Promise<ProposeResult> {
   const ledger = redactedLedger(deps, splits);
   const proposed =
     o.proposerMode === "agent"
-      ? await proposeFromWorkdir(o, deps, baseline, splits, ledger, systemMd)
-      : await deps.propose({ systemMd, evidenceMd, ledger, maxCandidates: o.candidates });
+      ? await proposeFromWorkdir(o, deps, baseline, splits, ledger, prompt)
+      : await deps.propose({ ...prompt, evidenceMd, ledger, maxCandidates: o.candidates });
   const searchIds = new Set(splits.flatMap((s) => s.search));
   return { ...proposed, errors: [...proposed.errors, ...settleManifests(proposed.candidates, searchIds, proposed.read)] };
 }
@@ -72,7 +82,7 @@ export async function proposeCandidates(
 export function checkContextFor(
   cases: Iterable<EvalCase[]>,
   input: EvidenceInput,
-  systemMd: string,
+  prompt: PromptFiles,
   deps: ImproveDeps,
 ): CheckContext {
   const all: CaseText[] = [...cases].flat().map((c) => ({
@@ -80,5 +90,6 @@ export function checkContextFor(
     texts: [c.prompt, ...(c.followUps ?? []), ...(c.sessions ?? []), ...(c.sessionFollowUps ?? []).flat()],
     files: Object.keys(c.files ?? {}),
   }));
-  return { cases: all, citable: citableFrom(input), systemMd, priorVariants: deps.priorVariants() };
+  const priorDeltas = deps.ledger().flatMap((r) => (r.playbookDelta ? [r.playbookDelta] : []));
+  return { cases: all, citable: citableFrom(input), playbookMd: prompt.playbookMd, priorDeltas };
 }

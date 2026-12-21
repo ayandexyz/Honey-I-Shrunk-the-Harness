@@ -30,9 +30,10 @@ const candidate = (text: string, evidence = [`case:${SEARCH[0]}`, `case:${SEARCH
   hypothesis: `h: ${text}`,
   pattern: "p",
   evidence,
-  kind: "append",
-  text,
+  delta: { op: "add", text },
 });
+/** The shipped playbook in these tests: the header comment, no rules yet. */
+const PLAYBOOK = "<!-- learned rules -->\n";
 
 interface Harness {
   deps: ImproveDeps;
@@ -70,7 +71,7 @@ function harness(over: {
     loadEvents: () => [],
     systemMd: () => SYSTEM,
     ledger: () => [],
-    priorVariants: () => [],
+    playbookMd: () => PLAYBOOK,
     propose: async () => ({ candidates: over.candidates ?? [], errors: [], raw: "{}" }),
     proposeAgent: async () => ({ candidates: over.candidates ?? [], errors: [], raw: "{}" }),
     transcripts: async () => new Map(),
@@ -176,10 +177,12 @@ test("search runs only search cases, with the variant on the candidate side alon
   const r = await runImprove(opts(), h.deps);
   assert.equal(r.outcomes[0].status, "rejected");
   assert.deepEqual(h.abCalls[0].only, SEARCH);
-  assert.equal(h.abCalls[0].baseline.env.FREECODE_APPEND_SYSTEM_FILE, undefined);
-  assert.ok("FREECODE_APPEND_SYSTEM_FILE" in h.abCalls[0].baseline.env, "baseline explicitly unsets it");
-  assert.equal(h.abCalls[0].candidate.env.FREECODE_APPEND_SYSTEM_FILE, "/variants/run1-1.md");
-  assert.equal(h.files.get("/variants/run1-1.md"), "Read before editing.\n");
+  assert.equal(h.abCalls[0].baseline.env.FREECODE_PLAYBOOK_FILE, undefined);
+  assert.ok("FREECODE_PLAYBOOK_FILE" in h.abCalls[0].baseline.env, "baseline explicitly runs the shipped playbook");
+  assert.equal(h.abCalls[0].candidate.env.FREECODE_PLAYBOOK_FILE, "/variants/run1-1.md");
+  assert.equal(h.abCalls[0].candidate.env.FREECODE_APPEND_SYSTEM_FILE, undefined, "system.md is never the variant now");
+  assert.equal(h.files.get("/variants/run1-1.md"), `${PLAYBOOK}- [pb-0001] Read before editing.\n`);
+  assert.deepEqual(h.records[0].extra.playbookDelta, { op: "add", id: "pb-0001", text: "Read before editing." });
   assert.equal(h.abCalls.length, 1, "held-out never runs after a search failure");
   assert.deepEqual(h.records.map((x) => [x.extra.verdict, x.extra.improveStage]), [["rejected", "search"]]);
   assert.match(h.records[0].extra.note ?? "", /^auto: search: net passes \+0/);

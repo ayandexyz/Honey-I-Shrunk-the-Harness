@@ -10,7 +10,7 @@
 
 import type { BaselineRecord } from "./baseline.js";
 import { checkCandidate } from "./checks.js";
-import { checkContextFor, gatherEvidence, proposeCandidates } from "./prepare.js";
+import { checkContextFor, gatherEvidence, promptFiles, proposeCandidates } from "./prepare.js";
 import { renderEvidence } from "./render.js";
 import type { ImproveDeps } from "./run.js";
 import { splitSuite } from "./split.js";
@@ -73,8 +73,8 @@ export async function compareProposers(
 
   const input = gatherEvidence(baseline, deps, o.sinceDays);
   const evidenceMd = renderEvidence(input);
-  const systemMd = deps.systemMd();
-  const ctx = checkContextFor(cases.values(), input, systemMd, deps);
+  const prompt = promptFiles(deps);
+  const ctx = checkContextFor(cases.values(), input, prompt, deps);
   deps.writeFile(`${o.runDir}/compare/evidence.md`, evidenceMd);
 
   const attempts: Attempt[] = [];
@@ -90,7 +90,7 @@ export async function compareProposers(
           baseline,
           splits,
           evidenceMd,
-          systemMd,
+          prompt,
         );
         deps.writeFile(`${dir}/proposer.txt`, proposed.raw);
         const notes = [...proposed.errors];

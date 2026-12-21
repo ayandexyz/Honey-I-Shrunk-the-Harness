@@ -8,6 +8,7 @@
 // =============================================================================
 
 import type { StageVerdict } from "./acceptance.js";
+import { candidateText, describeDelta } from "./candidate.js";
 import { checkManifest, renderManifest } from "./manifest.js";
 import type { ImproveResult } from "./run.js";
 import type { CandidateOutcome } from "./score.js";
@@ -29,7 +30,7 @@ function candidateBlock(o: CandidateOutcome): string {
     `### #${o.n} ${o.status}${o.reason ? ` — ${o.reason}` : ""}`,
     "",
     `- hypothesis: ${c.hypothesis}`,
-    `- kind: ${c.kind}${c.section ? ` (${c.section})` : ""}; evidence: ${c.evidence.join(", ")}`,
+    `- delta: ${describeDelta(c)}; evidence: ${c.evidence.join(", ")}`,
     ...(o.variantPath ? [`- variant: \`${o.variantPath}\``] : []),
     stageLine("search", o.search),
     stageLine("held-out", o.heldOut),
@@ -37,7 +38,7 @@ function candidateBlock(o: CandidateOutcome): string {
     `- spent: ${o.trials} trials, ${usd(o.spentUsd)}`,
     "",
     "```",
-    c.text.trim() || "(empty: retracts the section)",
+    candidateText(c).trim() || "(removes the rule)",
     "```",
   ].join("\n");
 }
@@ -68,7 +69,7 @@ export function renderReport(r: ImproveResult): string {
       ? survived.map(
           (x) =>
             `- #${x.n} ${x.status === "survived" ? "survived both stages" : "passed search, held-out not run"}: ` +
-            `confirm with \`eval ab\` on your daily model, then fold \`${x.variantPath}\` into system.md and mark its ledger entries kept.`,
+            `confirm with \`eval ab\` on your daily model, then copy \`${x.variantPath}\` (the playbook with this delta applied) over \`apps/core/src/session/prompt/playbook.md\` and mark its ledger entries kept.`,
         )
       : ["Nothing: no candidate survived."]),
     "",

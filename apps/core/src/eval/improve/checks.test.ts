@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Candidate } from "./candidate.js";
-import { APPEND_MAX_CHARS, checkCandidate, type CheckContext } from "./checks.js";
-import { buildVariant, sectionBodies, variantEnv } from "./variant.js";
+import { checkCandidate, type CheckContext } from "./checks.js";
+import type { PlaybookDelta } from "./delta.js";
+import { buildVariant, VARIANT_ENV } from "./variant.js";
 
-const SYSTEM = "# FreeCode\n\n## Planning\n\nPlan first.\n\n## Tools\n\nUse tools.\n";
+const PLAYBOOK = "<!-- learned rules -->\n- [pb-0001] Read a named file before searching for its usages.\n";
 
 const ctx = (over: Partial<CheckContext> = {}): CheckContext => ({
   cases: [
@@ -17,19 +18,21 @@ const ctx = (over: Partial<CheckContext> = {}): CheckContext => ({
     ["case:ok", "passing"],
     ["signal:warn:no_progress", "signal"],
   ]),
-  systemMd: SYSTEM,
-  priorVariants: [],
+  playbookMd: PLAYBOOK,
+  priorDeltas: [],
   ...over,
 });
 
-const cand = (over: Partial<Candidate> = {}): Candidate => ({
-  hypothesis: "h",
-  pattern: "p",
-  evidence: ["case:a", "signal:warn:no_progress"],
-  kind: "append",
-  text: "Before editing a file you have not read this turn, read it.",
-  ...over,
-});
+const cand = (over: Partial<Candidate> & { text?: string } = {}): Candidate => {
+  const { text, ...rest } = over;
+  return {
+    hypothesis: "h",
+    pattern: "p",
+    evidence: ["case:a", "signal:warn:no_progress"],
+    delta: { op: "add", text: text ?? "Before editing a file you have not read this turn, read it." },
+    ...rest,
+  };
+};
 
 const reason = (c: Candidate, x = ctx()) => {
   const r = checkCandidate(c, x);
@@ -38,19 +41,12 @@ const reason = (c: Candidate, x = ctx()) => {
 
 test("a well-formed candidate passes", () => {
   assert.equal(reason(cand()), "ok");
+  assert.equal(reason(cand({ delta: { op: "remove", id: "pb-0001" } })), "ok");
 });
 
-test("an append over the cap is dropped", () => {
-  assert.match(reason(cand({ text: "x ".repeat(APPEND_MAX_CHARS) })), /over 1500/);
-});
-
-test("replace-section must name an existing section and stay near its size", () => {
-  assert.match(reason(cand({ kind: "replace-section", section: "## Nope" })), /no section/);
-  assert.equal(reason(cand({ kind: "replace-section", section: "## Planning", text: "" })), "ok");
-  assert.match(
-    reason(cand({ kind: "replace-section", section: "## Planning", text: "y".repeat(APPEND_MAX_CHARS + 50) })),
-    /grows the section/,
-  );
+test("the delta's own checks run first: a missing target, a rule over the cap", () => {
+  assert.match(reason(cand({ delta: { op: "edit", id: "pb-0009", text: "x" } })), /no rule pb-0009/);
+  assert.match(reason(cand({ text: "x ".repeat(300) })), /over 400/);
 });
 
 test("evidence must be what was shown, and two problems, not passing cases", () => {
@@ -72,27 +68,28 @@ test("the overfit tripwire catches ids, fixture names and quoted prompts, and ne
     assert.match(r, /overfit tripwire/, text);
     assert.doesNotMatch(r, /held-out-secret-case|calc/);
   }
+  assert.match(reason(cand({ delta: { op: "edit", id: "pb-0001", text: "Always open calc.mjs first." } })), /overfit tripwire/);
 });
 
 test("generic file names and short shared phrases do not trip it", () => {
   assert.equal(reason(cand({ text: "Read package.json to find the test script before you fix the bug." })), "ok");
 });
 
-test("a variant the ledger already ran is dropped, whitespace and case aside", () => {
-  const prior = buildVariant(cand(), SYSTEM).toUpperCase().replace(/ /g, "   ");
-  assert.match(reason(cand(), ctx({ priorVariants: [prior] })), /already run/);
+test("a delta the ledger already ran is dropped, whitespace and case aside", () => {
+  const add = cand();
+  const prior = (d: PlaybookDelta, id: string) => ({ op: d.op, id, ...(d.op === "remove" ? {} : { text: d.text.toUpperCase().replace(/ /g, "   ") }) });
+  assert.match(reason(add, ctx({ priorDeltas: [prior(add.delta, "pb-0007")] })), /already run/, "an add is the same whatever id it got");
+
+  const edit = cand({ delta: { op: "edit", id: "pb-0001", text: "Read every named file first." } });
+  assert.match(reason(edit, ctx({ priorDeltas: [prior(edit.delta, "pb-0001")] })), /already run/);
+  assert.equal(reason(edit, ctx({ priorDeltas: [prior(edit.delta, "pb-0002")] })), "ok", "the same words on another rule are another change");
+
+  const remove = cand({ delta: { op: "remove", id: "pb-0001" } });
+  assert.match(reason(remove, ctx({ priorDeltas: [{ op: "remove", id: "pb-0001" }] })), /already run/);
 });
 
-test("sectionBodies splits on ## headings only", () => {
-  const s = sectionBodies(SYSTEM);
-  assert.deepEqual([...s.keys()], ["## Planning", "## Tools"]);
-  assert.equal(s.get("## Tools")?.trim(), "Use tools.");
-});
-
-test("buildVariant appends, or swaps one section's body and keeps the rest", () => {
-  assert.equal(buildVariant(cand({ text: "  A rule. \n" }), SYSTEM), "A rule.\n");
-  const swapped = buildVariant(cand({ kind: "replace-section", section: "## Planning", text: "Plan lightly." }), SYSTEM);
-  assert.equal(swapped, "# FreeCode\n\n## Planning\n\nPlan lightly.\n\n## Tools\n\nUse tools.\n");
-  assert.equal(variantEnv(cand()), "FREECODE_APPEND_SYSTEM_FILE");
-  assert.equal(variantEnv(cand({ kind: "replace-section" })), "FREECODE_SYSTEM_FILE");
+test("a variant is the shipped playbook with the one delta applied, loaded through FREECODE_PLAYBOOK_FILE", () => {
+  assert.equal(VARIANT_ENV, "FREECODE_PLAYBOOK_FILE");
+  const built = buildVariant(cand({ text: "  A rule. " }), PLAYBOOK, ["pb-0004"]);
+  assert.deepEqual(built, { md: `${PLAYBOOK}- [pb-0005] A rule.\n`, id: "pb-0005" });
 });

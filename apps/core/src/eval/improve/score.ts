@@ -27,7 +27,7 @@ import { checkCandidate, type CheckContext } from "./checks.js";
 import type { ImproveDeps, ImproveOptions, ImproveResult } from "./run.js";
 import type { CaseMove } from "./manifest.js";
 import type { SuiteSplit } from "./split.js";
-import { buildVariant, variantEnv } from "./variant.js";
+import { buildVariant, VARIANT_ENV } from "./variant.js";
 
 export type CandidateStatus = "dropped" | "rejected" | "survived" | "budget";
 
@@ -59,7 +59,8 @@ export interface ScoreEnv {
 /** Trials per side when re-running cases a single trial decided (`StageVerdict.confirm`). */
 export const CONFIRM_TRIALS = 10;
 
-const PROMPT_ENV = { FREECODE_APPEND_SYSTEM_FILE: undefined, FREECODE_SYSTEM_FILE: undefined };
+// Both sides run the shipped system.md; only the candidate's playbook differs.
+const PROMPT_ENV = { FREECODE_APPEND_SYSTEM_FILE: undefined, FREECODE_SYSTEM_FILE: undefined, [VARIANT_ENV]: undefined };
 
 /** Trials a report actually ran: both sides of every case, plus retries. */
 function trialsIn(r: AbReport): number {
@@ -101,9 +102,11 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
   if (searchRefused) return { ...out, status: "budget", reason: `search stage ${searchRefused}` };
 
   out.variantPath = `${o.variantDir}/${o.runId}-${n}.md`;
-  deps.writeFile(out.variantPath, buildVariant(c, env.ctx.systemMd));
+  const built = buildVariant(c, env.ctx.playbookMd, env.ctx.priorDeltas.map((d) => d.id));
+  deps.writeFile(out.variantPath, built.md);
+  const playbookDelta = { op: c.delta.op, id: built.id, ...(c.delta.op === "remove" ? {} : { text: c.delta.text }) };
   const baseline: Variant = { model: o.model, env: { ...PROMPT_ENV } };
-  const candidate: Variant = { model: o.model, env: { ...PROMPT_ENV, [variantEnv(c)]: out.variantPath } };
+  const candidate: Variant = { model: o.model, env: { ...PROMPT_ENV, [VARIANT_ENV]: out.variantPath } };
   const saved: Array<{ report: AbReport; path: string; stage: Stage }> = [];
 
   const runStage = async (stage: Stage, estimate?: number) => {
@@ -206,6 +209,7 @@ export async function scoreCandidate(c: Candidate, n: number, env: ScoreEnv): Pr
       source: "improve",
       improveRun: o.runId,
       improveStage: s.stage,
+      playbookDelta,
     });
   }
   return out;

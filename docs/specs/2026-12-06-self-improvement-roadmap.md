@@ -157,7 +157,7 @@ rename, multi-hour runs that stalled, the user interrupting. So:
 ACE: rewrites collapse context; deltas don't. Run 1: a whole-text addition
 fixed its target and broke a neighbour.
 
-**Plan 2026-12-22:** `2026-12-22-prompt-playbook.md` (six phases; Phases 1–2 built 2026-12-22).
+**Plan 2026-12-22:** `2026-12-22-prompt-playbook.md` (six phases; Phases 1–3 built 2026-12-22).
 
 - The loop-editable part of the prompt becomes bullets with stable ids
   (`[pb-0007] …`), kept in its own file appended to `system.md`.
