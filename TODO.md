@@ -11,6 +11,21 @@ be "fixed" → `docs/DECISIONS.md`.
 
 ## Small known limitations
 
+### The agentic proposer can end on an empty reply at the read-only exploration limit (found 2026-12-22)
+
+**Status:** real fix.
+
+`eval improve --proposer-mode agent` runs in `explore` mode with a 40-turn
+cap, but read-only modes get the "20 turns without any file change … answer
+now" reminder at `readOnlyExplorationLimit` (20). In the M3 smoke test
+(`~/.freecode/improve/m3-smoke-2026-12-22/`, MiniMax-M4) the agent was still
+reading at turn 21, answered the reminder with an empty message, and the
+attempt scored "reply is not {"candidates": [...]}" after $0.26. The M1 runs
+finished just under the limit by batching reads. Fix: when the final reply
+does not parse, send one follow-up turn asking for the JSON reply (the
+context is all there), or give the proposer session its own exploration
+limit. `digest` (the default since M1 closed) is unaffected.
+
 ### A memory extraction that always fails is invisible (found 2026-12-06)
 
 **Status:** real fix.
