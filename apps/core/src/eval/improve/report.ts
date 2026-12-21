@@ -70,7 +70,7 @@ export function renderReport(r: ImproveResult): string {
       ? survived.map(
           (x) =>
             `- #${x.n} ${x.status === "survived" ? "survived both stages" : "passed search, held-out not run"}: ` +
-            `confirm with \`eval ab\` on your daily model, then copy \`${x.variantPath}\` (the playbook with this delta applied) over \`apps/core/src/session/prompt/playbook.md\` and mark its ledger entries kept.`,
+            `confirm with \`eval ab\` on your daily model, then \`freecode eval playbook apply <its ledger id>\` (it writes \`${x.variantPath}\`'s rule into playbook.md exactly as scored) and mark its ledger entries kept.`,
         )
       : ["Nothing: no candidate survived."]),
     "",

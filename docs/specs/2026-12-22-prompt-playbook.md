@@ -1,6 +1,6 @@
 # M3: itemized prompt playbook
 
-**Status:** plan, 2026-12-22. Phases 1–4 built 2026-12-22. Branch `feat/self-improvement-m2`.
+**Status:** plan, 2026-12-22. Phases 1–5 built 2026-12-22; Phase 6 (two live runs) left. Branch `feat/self-improvement-m2`.
 Roadmap `2026-12-06-self-improvement-roadmap.md` §5 M3.
 
 ## 1. Why
@@ -97,7 +97,7 @@ Each ends with its tests green and a commit.
 | 2 | `PlaybookDelta`, `applyDelta`, the new static checks | ✅ 2026-12-22: `improve/delta.ts`. Line-based (an edit/remove changes one line, an add appends one); an add's id is past every id the file **or the ledger** has used, so a removed id stays dead; checks for a missing target, empty/multi-line/over-400 rules, a >2,000-char playbook, a near-duplicate add, a no-op edit |
 | 3 | Proposer contract (digest and agent prompts), variant via `FREECODE_PLAYBOOK_FILE`, ledger `playbookDelta` | ✅ 2026-12-22: `Candidate.delta` replaces `kind`/`section`/`text`; both proposers see the playbook with ids (`playbook.md` in the agent's workdir) and `system.md` as context only; the candidate side runs `FREECODE_PLAYBOOK_FILE`, the baseline the shipped playbook; the ledger records `playbookDelta` with the id an add was given; "already run" compares recorded deltas, not files. `replace-section` and `append` are gone; 445 eval + session tests pass |
 | 4 | `bulletHistory`, the report table, the proposer's view of it | ✅ 2026-12-22: `improve/history.ts` (`ruleHistory`), folded from `playbookDelta` in the ledger; the report ends with a "Playbook rules" table (live and removed rules, kept/rejected/open counts, last kept, runs since); both proposers see each live rule's history line under it. A run's own later entries never count as "a run since" |
-| 5 | `freecode eval playbook list|apply` | apply refuses a stale target; writes exactly the scored text |
+| 5 | `freecode eval playbook list|apply` | ✅ 2026-12-22: `improve/playbook-apply.ts` + `cli/commands/eval-playbook.ts`. Apply re-applies the recorded delta with the ids the ledger held at its run's start and writes only if that reproduces the scored variant byte for byte; a moved playbook, a second apply, a rejected or pre-M3 entry, or a lost variant is refused |
 | 6 | Two live runs | roadmap M3 exit |
 
 **Roadmap exit:** two runs' worth of kept rules, no `replace-section`

@@ -336,6 +336,18 @@ reports' baseline side with `--from-ab`; never overwritten) and reports cases
 cited and static-check pass rate per mode in `<dir>/compare/report.md`. Costs
 proposer calls only: nothing is scored or recorded in the ledger.
 
+**Keep a survivor** (spec `2026-12-22-prompt-playbook.md` §5):
+
+```bash
+freecode eval playbook list                     # every rule, live or removed, with its history
+freecode eval playbook apply <ledger-id> [--dry-run]
+```
+
+`apply` re-applies the entry's recorded delta to today's playbook and writes
+it only if that reproduces the variant the entry scored, byte for byte; a
+playbook that moved since, a rejected entry or a lost variant file is
+refused. Then mark the entry `kept` and commit `playbook.md`.
+
 `freecode eval split <suite..>` (free) prints the search / held-out split.
 The baseline run never writes `eval_runs.jsonl`, so it cannot move the gate's
 baseline. Before keeping a survivor, confirm it with an ordinary `eval ab` on
