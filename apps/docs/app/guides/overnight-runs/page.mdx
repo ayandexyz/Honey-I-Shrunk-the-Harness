@@ -172,9 +172,11 @@ over `--max-wait` or past `--until`; it stops instead. While asleep it re-checks
 the clock every minute, so a suspended laptop or a Ctrl+C is noticed promptly.
 
 **Keeping the machine awake:** the run holds `systemd-inhibit` on Linux or
-`caffeinate` on macOS. That stops idle sleep, but **closing the lid still
-suspends most laptops**. If neither tool exists, the run prints a warning and
-carries on.
+`caffeinate` on macOS, and the lock ends with the run, even one that is killed.
+On Linux it also blocks lid-close suspend, so a run keeps going with the lid
+shut (mind the heat in a bag). On macOS **closing the lid still suspends most
+laptops**. If neither tool exists, the run prints a warning and carries on.
+`--no-inhibit` turns all of this off.
 
 ## Detached and scheduled runs
 

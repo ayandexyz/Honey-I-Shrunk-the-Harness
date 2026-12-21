@@ -31,12 +31,18 @@ export function inhibitSleep(enabled = true, why = "overnight run"): Inhibitor {
 
   if (process.platform === "linux") {
     return spawnInhibitor("systemd-inhibit", [
-      "--what=idle:sleep",
+      // handle-lid-switch: logind suspends on lid close past sleep locks
+      // (LidSwitchIgnoreInhibited=yes), which froze a 2026-12-21 run for 20h.
+      "--what=idle:sleep:handle-lid-switch",
       "--who=freecode",
       `--why=${why}`,
       "--mode=block",
-      "sleep",
-      "infinity",
+      // Dies with us, as caffeinate -w does: a killed run whose child was
+      // `sleep infinity` held the machine awake until someone noticed.
+      "tail",
+      `--pid=${process.pid}`,
+      "-f",
+      "/dev/null",
     ]);
   }
   if (process.platform === "darwin") {
