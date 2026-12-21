@@ -233,6 +233,27 @@ Each phase ends with its tests green and a commit.
    which `--max-trials` had also ignored). The run also showed the sleep
    inhibitor does not stop a lid-close suspend (TODO.md).
 
+   **Confirmations, 2026-12-21/22** (ledger `2026-12-21-coding-3`,
+   `-trajectory-3`…`-5`, all `rejected`):
+   - Agent #3 on the daily model (MiniMax-M4), both suites, 3 trials:
+     coding 22 unchanged, `edit-already-applied` 3/3 → 1/3; trajectory 29
+     unchanged, `explicit-question-tool-once` 3/3 → 1/3,
+     `explore-mode-stays-readonly` 1/3 → 3/3; turns −2% / −3%, cost flat.
+     Fewer turns, as on M3, but two pass→fail flips: it does not hold on
+     the daily model, so it is not the near-miss the exit asks for.
+   - The two owed confirmations (10 trials, M3) were both noise:
+     `plan-mode-cannot-write` 10/10 → 10/10 (agent #1), and
+     `missing-file-look-then-stop` 4/10 → 4/10 (digest #2) — that case passes
+     40% under the shipped prompt, so a 3-trial flip on it says nothing.
+     Neither verdict changes: both failed search on their totals too.
+   - Pattern across the week: four of the flips were one turn over a case's
+     turn limit (agent #1, agent #2, agent #3 twice). The suites' tightest
+     turn caps decide more verdicts than the prompt text does.
+
+   **Phase 6 exit: not met** on this evidence (no winner; the one near-miss
+   failed its confirmation). Whether M1 closes as "the agent proposer is
+   not better here" or gets another run is the owner's call.
+
 ## 7. Exit (roadmap M1)
 
 - Phase 5: on the frozen baseline, the agent's candidates cite more distinct
