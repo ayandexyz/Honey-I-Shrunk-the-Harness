@@ -33,6 +33,13 @@ export function ruleHistory(ledger: readonly ExperimentRecord[], playbookMd: str
   const byId = new Map<string, RuleEvent[]>();
   for (const r of ledger) {
     if (!r.playbookDelta) continue;
+    // Every add in one run is scored against the same playbook, so all of
+    // them carry the same next id. An add only belongs to that rule if it is
+    // the one that became it: kept, or the live rule's own text (a survivor
+    // applied but not marked yet). The others were proposals, not history.
+    const d = r.playbookDelta;
+    const liveText = live.find((x) => x.id === d.id)?.text;
+    if (d.op === "add" && r.verdict !== "kept" && (liveText === undefined || d.text !== liveText)) continue;
     const e: RuleEvent = { experiment: r.id, ranAt: r.ranAt, op: r.playbookDelta.op, verdict: r.verdict, ...(r.improveRun ? { run: r.improveRun } : {}) };
     byId.set(r.playbookDelta.id, [...(byId.get(r.playbookDelta.id) ?? []), e]);
   }

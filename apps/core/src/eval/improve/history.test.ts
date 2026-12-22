@@ -24,15 +24,14 @@ const LEDGER = [
 ];
 const PLAYBOOK = "<!-- rules -->\n- [pb-0001] Read first.\n";
 
-test("the ledger folds to one history per rule, live rules first, removed and never-kept ones after", () => {
+test("the ledger folds to one history per rule, live rules first, then removed ones; a never-kept add is a proposal, not a rule", () => {
   const h = ruleHistory(LEDGER, PLAYBOOK);
   assert.deepEqual(h.map((x) => [x.id, x.text, x.events.length, x.lastKept?.slice(0, 10), x.runsSinceKept]), [
     ["pb-0001", "Read first.", 3, "2026-12-23", 2],
-    ["pb-0002", undefined, 1, undefined, 3],
     ["pb-0003", undefined, 1, "2026-12-25", 0],
   ]);
   assert.equal(historyLine(h[0]), "kept 2, rejected 1; last kept 2026-12-23, 2 run(s) since", "its own run's later entries do not count as a run since");
-  assert.equal(historyLine(h[1]), "rejected 1; never kept by a run");
+  assert.equal(historyLine({ id: "pb-0009", events: [], runsSinceKept: 3 }), "no experiments; never kept by a run");
 });
 
 test("the report table names every rule and what happened to it", () => {
@@ -40,7 +39,6 @@ test("the report table names every rule and what happened to it", () => {
     "| rule | now | history |",
     "|---|---|---|",
     "| pb-0001 | Read first. | kept 2, rejected 1; last kept 2026-12-23, 2 run(s) since |",
-    "| pb-0002 | _removed_ | rejected 1; never kept by a run |",
     "| pb-0003 | _removed_ | kept 1; last kept 2026-12-25, 0 run(s) since |",
   ]);
   assert.deepEqual(renderHistory([]), ["(no rules yet)"]);
@@ -53,4 +51,15 @@ test("the proposer sees each live rule with its id and history, so a stale one r
   );
   assert.equal(playbookForProposer(PLAYBOOK), "- [pb-0001] Read first.", "no ledger, no history line");
   assert.equal(playbookForProposer("<!-- rules -->\n", LEDGER), "(empty: no rules yet)");
+});
+
+test("sibling adds of one run share an id; only the one that became the rule is its history", () => {
+  const ledger = [
+    rec("r1-a", "2026-12-26T01:00:00Z", "run-z", { op: "add", id: "pb-0001", text: "Rejected idea." }, "rejected"),
+    rec("r1-b-search", "2026-12-26T02:00:00Z", "run-z", { op: "add", id: "pb-0001", text: "Survivor." }, null),
+    rec("r1-b-held", "2026-12-26T03:00:00Z", "run-z", { op: "add", id: "pb-0001", text: "Survivor." }, null),
+  ];
+  assert.deepEqual(ruleHistory(ledger, ""), [], "before it is applied: proposals only, no rule rows");
+  const applied = ruleHistory(ledger, "- [pb-0001] Survivor.\n");
+  assert.deepEqual(applied.map((h) => [h.id, h.events.map((e) => e.experiment)]), [["pb-0001", ["r1-b-search", "r1-b-held"]]]);
 });
