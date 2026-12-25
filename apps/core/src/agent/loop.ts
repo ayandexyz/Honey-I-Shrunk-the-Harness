@@ -30,6 +30,8 @@ import type {
   HookContext,
   AgentMode,
 } from "./types.js";
+
+type ReasoningPart = Extract<MessagePart, { type: "reasoning" }>;
 import type {
   SystemBlock,
   ExecuteUsage,
@@ -2558,6 +2560,7 @@ export class AgentLoop {
         id: randomUUID(),
         role: "assistant",
         parts: [
+          ...(providerResult.reasoning ?? []),
           ...(providerResult.content
             ? [{ type: "text" as const, content: providerResult.content }]
             : []),
@@ -2768,6 +2771,8 @@ export class AgentLoop {
   ): Promise<{
     content: string;
     thinking?: string;
+    /** Signed thinking blocks, tagged with the provider that answered. */
+    reasoning?: ReasoningPart[];
     toolCalls?: Array<{
       name: string;
       args: Record<string, unknown>;
@@ -2811,6 +2816,8 @@ export class AgentLoop {
   ): Promise<{
     content: string;
     thinking?: string;
+    /** Signed thinking blocks, tagged with the provider that answered. */
+    reasoning?: ReasoningPart[];
     toolCalls?: Array<{
       name: string;
       args: Record<string, unknown>;
@@ -2994,6 +3001,7 @@ export class AgentLoop {
       if (aiProvider.stream) {
         let content = "";
         let thinking = "";
+        const reasoning: ReasoningPart[] = [];
         let toolCalls:
           | Array<{ name: string; args: Record<string, unknown>; id: string }>
           | undefined;
@@ -3046,6 +3054,9 @@ export class AgentLoop {
                 type: "thinking_delta",
                 delta: chunk.delta,
               });
+              break;
+            case "reasoning_block":
+              reasoning.push({ type: "reasoning", provider, block: chunk.block });
               break;
             case "tool_call":
               (toolCalls ??= []).push({
@@ -3134,6 +3145,7 @@ export class AgentLoop {
         return {
           content,
           thinking: thinking ? thinking : undefined,
+          reasoning: reasoning.length ? reasoning : undefined,
           toolCalls,
           truncatedToolCalls,
           stopReason,
@@ -3185,6 +3197,11 @@ export class AgentLoop {
       return {
         content: result.content,
         thinking: result.thinking,
+        reasoning: result.reasoning?.map((block) => ({
+          type: "reasoning" as const,
+          provider,
+          block,
+        })),
         toolCalls: result.toolCalls,
         truncatedToolCalls: result.truncatedToolCalls,
         stopReason: result.stopReason,

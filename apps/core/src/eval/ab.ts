@@ -103,6 +103,9 @@ export const VARIABLE_ENV_KEYS = [
   "FREECODE_EDIT_DIAGNOSTICS",
   // Read per request in catalogueDefaultEffort (providers/effort.ts).
   "FREECODE_DEFAULT_EFFORT",
+  // Read per request in buildGenerateOptions (providers/generic-provider.ts).
+  "FREECODE_REPLAY_THINKING",
+  "FREECODE_MINIMAX_THINKING",
 ] as const;
 
 /**

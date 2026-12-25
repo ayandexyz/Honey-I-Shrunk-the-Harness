@@ -130,9 +130,22 @@ export type ExecuteUsage = NormalizedUsage & {
   cacheCreationInputTokens?: number;
 };
 
+/**
+ * One thinking block as the provider returned it, kept so it can be sent back
+ * on the next request of the same tool loop. `signature` (or `redactedData`)
+ * is what the provider checks; `text` is empty when its display is "omitted".
+ */
+export interface ReasoningBlock {
+  text: string;
+  signature?: string;
+  redactedData?: string;
+}
+
 export interface ExecuteResult {
   content: string;
   thinking?: string; // Extended thinking/reasoning content
+  /** Signed thinking blocks, in order (anthropic-shaped providers only). */
+  reasoning?: ReasoningBlock[];
   toolCalls?: Array<{
     name: string;
     args: Record<string, unknown>;
@@ -161,6 +174,8 @@ export interface ExecuteResult {
 export type ProviderChunk =
   | { type: "text_delta"; delta: string }
   | { type: "thinking_delta"; delta: string }
+  /** A finished thinking block that carries a signature or redacted data. */
+  | { type: "reasoning_block"; block: ReasoningBlock }
   | {
       type: "tool_call";
       id: string;

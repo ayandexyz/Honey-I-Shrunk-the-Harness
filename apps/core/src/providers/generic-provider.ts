@@ -15,6 +15,7 @@ import {
   openaiAuthMode,
 } from "./config.js";
 import { createTimeoutFetch } from "./fetch-timeout.js";
+import { createThinkingBindingFetch } from "./thinking-binding.js";
 import {
   anthropicOAuthForbidden,
   createAnthropicOAuthFetch,
@@ -30,7 +31,7 @@ import {
   PROVIDER_MAX_RETRIES,
   silenceStreamErrors,
 } from "./utils.js";
-import { normalizeAiSdkStream } from "./streaming.js";
+import { anthropicReasoningMeta, normalizeAiSdkStream } from "./streaming.js";
 import { mapUsage } from "./provider-shared.js";
 import { applyEffort, catalogueDefaultEffort } from "./effort.js";
 import { loadSdkFactory } from "./sdk-factories.js";
@@ -172,7 +173,12 @@ export function buildGenerateOptions(
       );
     }
     if (opts.messages) {
-      const coreMessages = convertToCoreMessages(opts.messages);
+      // Signed thinking goes back to the provider that wrote it, so a tool
+      // loop keeps its reasoning instead of re-deriving it every step.
+      const coreMessages = convertToCoreMessages(
+        opts.messages,
+        process.env.FREECODE_REPLAY_THINKING === "0" ? undefined : entry.id,
+      );
       applyMessageCaching(coreMessages, entry.id, resolvedModel);
       // After the anchors, on purpose: the tail changes every request, so it
       // must never carry a breakpoint — the write anchor has to land on the
@@ -214,6 +220,16 @@ export function buildGenerateOptions(
         openai: { ...openai, store: false },
       };
     }
+  }
+
+  // MiniMax's Anthropic-compatible endpoint thinks only when asked: effort
+  // alone gets a plain answer (TODO.md, 2026-12-25). Opt-in until measured.
+  if (entry.id === "minimax" && process.env.FREECODE_MINIMAX_THINKING === "1") {
+    const anthropic = generateOptions.providerOptions?.anthropic ?? {};
+    generateOptions.providerOptions = {
+      ...generateOptions.providerOptions,
+      anthropic: { ...anthropic, thinking: { type: "adaptive" } },
+    };
   }
 
   if (entry.effortFamily) {
@@ -283,6 +299,11 @@ export function createGenericProvider(entry: ProviderCatalogueEntry): AIProvider
     return true;
   }
 
+  // Replayed thinking blocks opt into `drop_block` (thinking-binding.ts) —
+  // first-party Anthropic only.
+  const withAnthropicThinkingBinding = (f: typeof fetch) =>
+    entry.id === "anthropic" ? createThinkingBindingFetch(f) : f;
+
   function getSdk(): Promise<any> {
     if (!sdkPromise) {
       sdkPromise = loadSdkFactory(entry.npm)
@@ -300,11 +321,13 @@ export function createGenericProvider(entry: ProviderCatalogueEntry): AIProvider
                 ? "oauth-subscription"
                 : getApiKey(entry.id, entry.envKeys),
             baseURL: baseURLFor(entry),
-            fetch: oauth
-              ? createAnthropicOAuthFetch(createTimeoutFetch())
-              : openaiOAuth
-                ? createOpenAIOAuthFetch(createTimeoutFetch())
-                : createTimeoutFetch(),
+            fetch: withAnthropicThinkingBinding(
+              oauth
+                ? createAnthropicOAuthFetch(createTimeoutFetch())
+                : openaiOAuth
+                  ? createOpenAIOAuthFetch(createTimeoutFetch())
+                  : createTimeoutFetch(),
+            ),
             // Only @ai-sdk/openai-compatible requires this; the rest ignore it.
             name: entry.id,
           });
@@ -379,9 +402,14 @@ export function createGenericProvider(entry: ProviderCatalogueEntry): AIProvider
       ? mapUsage(result.usage, result.providerMetadata) ?? undefined
       : undefined;
 
+    const reasoning = (result.reasoning ?? [])
+      .map((r) => ({ text: r.text, ...anthropicReasoningMeta(r) }))
+      .filter((r) => r.signature || r.redactedData);
+
     return {
       content: result.text || "",
       thinking: undefined,
+      reasoning: reasoning.length ? reasoning : undefined,
       toolCalls: toolCalls.length ? toolCalls : undefined,
       truncatedToolCalls: truncatedToolCalls.length
         ? truncatedToolCalls
