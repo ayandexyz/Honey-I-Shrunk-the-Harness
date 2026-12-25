@@ -48,11 +48,15 @@ let pendingRequests = new Map<number | string, PendingRequest>();
 let onStreamEvent: ((event: StreamEvent) => void) | null = null;
 let stderrHandler: ((msg: string) => void) | null = null;
 /**
- * Id of the in-flight streaming call, if any. Stream events carry no id of
- * their own, and only one turn streams at a time (`onStreamEvent` is a single
- * slot), so this is what lets an event reset that call's deadline.
+ * Every `session.send` still in flight. Stream events carry no id of their
+ * own, so each event pushes out the deadline of all of them. One id was
+ * tracked until 2026-12-25, and a steer broke it: a `session.send` sent
+ * mid-turn took that slot, core answered it at once (`{ queued }`), and its
+ * settle cleared the slot — the turn it was steering kept streaming with
+ * nothing resetting its deadline, and failed "timed out after 660000ms"
+ * eleven minutes later (session 9895811a).
  */
-let activeStreamId: number | string | null = null;
+const streamCalls = new Set<number | string>();
 
 /**
  * Per-request timeout. Core hangs used to leave the TUI spinning forever
@@ -75,6 +79,12 @@ const REQUEST_TIMEOUT_MS = 30_000;
  * clears that; anything longer runs in the background and cannot hold a turn.
  */
 const STREAM_IDLE_TIMEOUT_MS = 660_000;
+let streamIdleTimeoutMs = STREAM_IDLE_TIMEOUT_MS;
+
+/** Shorten the `session.send` idle deadline in tests (no argument restores it). */
+export function setStreamIdleTimeoutForTests(ms = STREAM_IDLE_TIMEOUT_MS): void {
+  streamIdleTimeoutMs = ms;
+}
 
 // -----------------------------------------------------------------------------
 // Backend supervision
@@ -147,9 +157,7 @@ function parseResponse(data: string): JsonRpcResponse[] {
       const parsed = JSON.parse(line);
       if (parsed.type && !parsed.jsonrpc && onStreamEvent) {
         // Proof of life for the turn in flight: push its deadline out.
-        if (activeStreamId !== null) {
-          pendingRequests.get(activeStreamId)?.touch();
-        }
+        for (const id of streamCalls) pendingRequests.get(id)?.touch();
         onStreamEvent(parsed as StreamEvent);
         continue;
       }
@@ -282,7 +290,7 @@ export function startCli(onStderr?: (msg: string) => void): void {
     stderrHandler?.(`[freecode] core process exited (code ${code ?? "null"})`);
     rejectAllPending(`CLI process exited (code ${code ?? "null"})`);
     cliProcess = null;
-    activeStreamId = null;
+    streamCalls.clear();
     // A backend that stayed up this long wasn't crash-looping; don't spend the
     // retry budget accumulated over a whole session on it.
     if (Date.now() - spawnedAt > HEALTHY_UPTIME_MS) restartAttempts = 0;
@@ -316,12 +324,15 @@ function rejectAllPending(reason: string): void {
  * rejecting mirrors the timeout path, so a late RPC response is a no-op.
  */
 export function failActiveStream(reason: string): boolean {
-  if (activeStreamId === null) return false;
-  const pending = pendingRequests.get(activeStreamId);
-  if (!pending) return false;
-  pendingRequests.delete(activeStreamId);
-  pending.reject(new Error(reason));
-  return true;
+  let failed = false;
+  for (const id of [...streamCalls]) {
+    const pending = pendingRequests.get(id);
+    if (!pending) continue;
+    pendingRequests.delete(id);
+    pending.reject(new Error(reason));
+    failed = true;
+  }
+  return failed;
 }
 
 /**
@@ -547,14 +558,14 @@ export async function sessionSendStreaming(
     };
     // Idle deadline, not a total one — this promise settles only when the
     // whole turn is done, which is unbounded by design.
-    activeStreamId = id;
-    registerPending(id, "session.send", STREAM_IDLE_TIMEOUT_MS, {
+    streamCalls.add(id);
+    registerPending(id, "session.send", streamIdleTimeoutMs, {
       resolve: (value) => {
-        activeStreamId = null;
+        streamCalls.delete(id);
         resolve(value as SessionSendResult | SessionQueuedResult);
       },
       reject: (err) => {
-        activeStreamId = null;
+        streamCalls.delete(id);
         reject(err);
       },
     });
