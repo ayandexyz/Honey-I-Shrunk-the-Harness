@@ -39,8 +39,13 @@ of the last green run) fails `no-tool` 0/6 today, `main` (`a63ed977`) 0/6, and
 `explore-mode-stays-readonly` is ~50% on `main` (3/6; 7–22 turns, wanted ≤5).
 Today's M3 greps the repo for "last night's CPU load" instead of saying no
 local tool can answer, and argues for turns in explore mode before refusing a
-delete. The 0.52.0 gate re-accepted the trajectory baseline (`--accept-baseline`)
-on this evidence; the two behaviours still want a prompt fix measured with
+delete. Two more cases were flaky in the 0.52.0 runs, on `main` and the
+release alike: `read-before-explaining-edit` (4/6 on both) and
+`missing-file-look-then-stop` (sits on its 4-turn limit — `main` 5/6, release
+2/6, same requests since M3 sends no thinking, and the same failing path: one
+extra glob/grep before reporting the file missing). The 0.52.0 gate
+re-accepted the trajectory baseline at 25/29 (`--accept-baseline`) on this
+evidence; the two behaviours still want a prompt fix measured with
 `eval ab`. Tokens per trial are also up 28% (trajectory) and 38% (judged) on
 the October baselines — likely the same drift, not checked on `main`.
 
