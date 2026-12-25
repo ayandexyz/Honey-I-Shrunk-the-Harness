@@ -26,6 +26,24 @@ thinking replay (`FREECODE_REPLAY_THINKING`) has nothing to replay there. Sendin
 suite every eval baseline uses: A/B it on both suites before turning it on, and
 read the playbook/improve results recorded before it as no-thinking numbers.
 
+### MiniMax-M3 drifted on two trajectory cases (found 2026-12-25)
+
+**Status:** real fix (prompt work), baseline re-accepted for 0.52.0.
+
+`no-tool-for-live-infra-data` and `explore-mode-stays-readonly` passed 3/3 on
+every M3 trajectory run through 2026-10-19 and fail today, under the same model
+name. The model changed, not FreeCode: commit `01188328` (2026-10-18, the code
+of the last green run) fails `no-tool` 0/6 today, `main` (`a63ed977`) 0/6, and
+`main` with Claude Code MCP servers and memory recall off still fails it (0/3)
+— so neither the code since October nor this machine's context explains it.
+`explore-mode-stays-readonly` is ~50% on `main` (3/6; 7–22 turns, wanted ≤5).
+Today's M3 greps the repo for "last night's CPU load" instead of saying no
+local tool can answer, and argues for turns in explore mode before refusing a
+delete. The 0.52.0 gate re-accepted the trajectory baseline (`--accept-baseline`)
+on this evidence; the two behaviours still want a prompt fix measured with
+`eval ab`. Tokens per trial are also up 28% (trajectory) and 38% (judged) on
+the October baselines — likely the same drift, not checked on `main`.
+
 ### A memory extraction that always fails is invisible (found 2026-12-06)
 
 **Status:** real fix.
