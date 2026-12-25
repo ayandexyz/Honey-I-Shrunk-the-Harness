@@ -106,6 +106,8 @@ export const VARIABLE_ENV_KEYS = [
   // Read per request in buildGenerateOptions (providers/generic-provider.ts).
   "FREECODE_REPLAY_THINKING",
   "FREECODE_MINIMAX_THINKING",
+  // Read per request in thinkingDisplay (providers/generic-provider.ts).
+  "FREECODE_THINKING_DISPLAY",
 ] as const;
 
 /**

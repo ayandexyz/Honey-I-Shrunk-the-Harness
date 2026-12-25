@@ -104,7 +104,9 @@ test("anthropic: an unset effort stays unset — only minimax carries a defaultE
   const opts = buildGenerateOptions(anthropicEntry, modelHandle, {
     prompt: "hi",
   });
-  assert.equal(opts.providerOptions, undefined);
+  // The default model (Claude 5) carries `thinking.display` — see
+  // thinking-display.test.ts; effort is what this test is about.
+  assert.equal((opts.providerOptions as any)?.anthropic?.effort, undefined);
 });
 
 test("anthropic (effortFamily set): effort is routed under providerOptions.anthropic", () => {
@@ -112,7 +114,7 @@ test("anthropic (effortFamily set): effort is routed under providerOptions.anthr
     prompt: "hi",
     effort: "high",
   });
-  assert.deepEqual((opts.providerOptions as any).anthropic, { effort: "high" });
+  assert.equal((opts.providerOptions as any).anthropic.effort, "high");
 });
 
 test("openai: sessionId sets providerOptions.openai.promptCacheKey", () => {
