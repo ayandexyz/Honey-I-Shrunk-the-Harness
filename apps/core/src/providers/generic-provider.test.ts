@@ -93,8 +93,12 @@ test("minimax: FREECODE_MINIMAX_THINKING=1 asks for thinking alongside the effor
       thinking: { type: "adaptive" },
       effort: "medium",
     });
+    // The flag leaves other providers' requests as they are without it (a
+    // Claude 5 default model carries its own `thinking.display`).
     const other = buildGenerateOptions(anthropicEntry, modelHandle, { prompt: "hi" });
-    assert.equal((other.providerOptions as any)?.anthropic?.thinking, undefined);
+    delete process.env.FREECODE_MINIMAX_THINKING;
+    const without = buildGenerateOptions(anthropicEntry, modelHandle, { prompt: "hi" });
+    assert.deepEqual(other.providerOptions, without.providerOptions);
   } finally {
     delete process.env.FREECODE_MINIMAX_THINKING;
   }
