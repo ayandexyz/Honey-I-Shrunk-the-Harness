@@ -33,6 +33,16 @@ export function resetLiveOutputTokens(): void {
   liveOutputTokens = 0;
 }
 
+// What the model is producing right now when that is not text: a tool call
+// whose arguments are still streaming (`tool_input_progress`). Without it a
+// two-minute `write` showed only the elapsed phrase, and looked hung.
+let liveActivity = "";
+
+/** Set the live activity note shown after the counts (`""` hides it). */
+export function setLiveActivity(note: string): void {
+  liveActivity = note;
+}
+
 // Live input-token growth on top of the initial per-turn estimate, fed from
 // tool results as they land (each one gets fed back into context for the
 // next internal turn) — see bumpLiveInputTokens in index.ts. Keeps ↓ moving
@@ -150,6 +160,7 @@ class InProgressMessage implements Component {
       display += ` ${chalk.dim(`cached: ${formatTokenCount(cachedTokens)}`)}`;
     }
     display += ` ${chalk.dim(`(x${this.turns})`)}`;
+    if (liveActivity) display += ` ${chalk.dim(`· ${liveActivity}`)}`;
 
     // Always use a reasonable max width to ensure fit on all screens
     // 80 is safe minimum, but use actual width if reasonable

@@ -118,6 +118,18 @@ export type StreamEvent =
       toolCallId: string;
       content: string;
     }
+  /**
+   * A tool call the model is still writing: its arguments stream before the
+   * call exists (a 20K-token `write` takes minutes). `chars` is how much of
+   * the argument JSON has arrived. Throttled; followed by `tool_start`.
+   */
+  | {
+      type: "tool_input_progress";
+      sessionId?: string;
+      toolCallId: string;
+      toolName: string;
+      chars: number;
+    }
   | {
       type: "tool_complete";
       sessionId?: string;

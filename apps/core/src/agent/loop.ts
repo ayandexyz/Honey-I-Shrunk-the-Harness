@@ -477,6 +477,9 @@ function estimatePromptChars(
 // Tools that change a file — signal E counts a repeat only across one of these.
 const EDIT_TOOL_IDS = new Set(["edit", "write", "notebookedit"]);
 
+/** Least time between two `tool_input_progress` events for one call. */
+const TOOL_INPUT_PROGRESS_MS = 250;
+
 export class AgentLoop {
   // ---------------------------------------------------------------------------
   // Private State
@@ -3015,6 +3018,7 @@ export class AgentLoop {
         let stopReason: ExecuteResult["stopReason"] | undefined;
         // Holds back the citation tag so it never reaches a frontend (D12).
         const citationFilter = new CitationStreamFilter();
+        const inputProgressAt = new Map<string, number>();
 
         const requestOptions: ExecuteOptions = {
           messages: prunedMessages,
@@ -3058,6 +3062,20 @@ export class AgentLoop {
             case "reasoning_block":
               reasoning.push({ type: "reasoning", provider, block: chunk.block });
               break;
+            case "tool_input_progress": {
+              // A long tool call is minutes of streaming arguments with nothing
+              // on screen. Its size, at most every TOOL_INPUT_PROGRESS_MS.
+              const now = Date.now();
+              if (now - (inputProgressAt.get(chunk.id) ?? 0) < TOOL_INPUT_PROGRESS_MS) break;
+              inputProgressAt.set(chunk.id, now);
+              BusEvents.stream(this.state.sessionId, {
+                type: "tool_input_progress",
+                toolCallId: chunk.id,
+                toolName: chunk.name,
+                chars: chunk.chars,
+              });
+              break;
+            }
             case "tool_call":
               (toolCalls ??= []).push({
                 id: chunk.id,

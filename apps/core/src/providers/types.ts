@@ -176,6 +176,8 @@ export type ProviderChunk =
   | { type: "thinking_delta"; delta: string }
   /** A finished thinking block that carries a signature or redacted data. */
   | { type: "reasoning_block"; block: ReasoningBlock }
+  /** How much of a tool call's argument JSON has streamed so far. */
+  | { type: "tool_input_progress"; id: string; name: string; chars: number }
   | {
       type: "tool_call";
       id: string;

@@ -10,6 +10,7 @@ import {
   resetLiveInputTokens,
   setLiveUsageTotals,
   resetLiveUsageTotals,
+  setLiveActivity,
 } from "./message-row.js";
 
 function renderRow(
@@ -148,4 +149,12 @@ test("with no reported totals the estimate is still used", () => {
   assert.match(line, /↓102\.0k/);
   assert.match(line, /↑30\.0k/);
   resetAllLiveState();
+});
+
+test("a tool call still being written shows on the row until it starts", () => {
+  resetLiveOutputTokens();
+  setLiveActivity("writing write · 4.1k chars");
+  assert.match(renderRow("Simmering", Date.now(), 0, 0, 200_000, 1), /· writing write · 4\.1k chars$/);
+  setLiveActivity("");
+  assert.doesNotMatch(renderRow("Simmering", Date.now(), 0, 0, 200_000, 1), /writing/);
 });

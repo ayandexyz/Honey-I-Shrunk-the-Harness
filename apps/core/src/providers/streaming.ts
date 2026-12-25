@@ -43,6 +43,7 @@ export async function* normalizeAiSdkStream(
   let usageEmitted = false;
   let echoedModel: string | undefined;
   const reasoning = new Map<string, ReasoningBlock>();
+  const inputs = new Map<string, { name: string; chars: number }>();
 
   for await (const chunk of fullStream) {
     switch (chunk.type) {
@@ -149,8 +150,26 @@ export async function* normalizeAiSdkStream(
         };
         break;
       }
-      // Ignored chunk types: tool-input-start / tool-input-delta / tool-input-end
-      // (tool call is emitted whole as "tool-call" once complete), start / step-*
+      // A tool call's arguments stream before the call itself, which arrives
+      // whole as "tool-call" once they are complete. Only the running size is
+      // forwarded — the partial JSON is never parsed or kept.
+      case "tool-input-start": {
+        inputs.set(String(chunk.id), { name: String(chunk.toolName ?? ""), chars: 0 });
+        break;
+      }
+      case "tool-input-delta": {
+        const input = inputs.get(String(chunk.id));
+        const delta = pickDelta(chunk);
+        if (!input || !delta) break;
+        input.chars += delta.length;
+        yield { type: "tool_input_progress", id: String(chunk.id), name: input.name, chars: input.chars };
+        break;
+      }
+      case "tool-input-end": {
+        inputs.delete(String(chunk.id));
+        break;
+      }
+      // Ignored chunk types: start / step-*
       default:
         break;
     }
