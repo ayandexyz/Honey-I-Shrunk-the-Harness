@@ -216,6 +216,15 @@ export function buildGenerateOptions(
     }
   }
 
+  const display = thinkingDisplay(entry, resolvedModel);
+  if (display) {
+    const anthropic = generateOptions.providerOptions?.anthropic ?? {};
+    generateOptions.providerOptions = {
+      ...generateOptions.providerOptions,
+      anthropic: { ...anthropic, thinking: { type: "adaptive", display } },
+    };
+  }
+
   if (entry.effortFamily) {
     applyEffort(
       generateOptions,
@@ -226,6 +235,31 @@ export function buildGenerateOptions(
   }
 
   return generateOptions;
+}
+
+/**
+ * Claude models that think on every request whether asked or not (the Claude
+ * 5 family: omitting `thinking` runs adaptive), where an explicit adaptive
+ * config changes nothing but what comes back.
+ */
+const THINKS_BY_DEFAULT = /^claude-(opus|sonnet|haiku|fable|mythos)-5(?![0-9])/;
+
+/**
+ * `display` for first-party Anthropic models that always think. Their default
+ * is "omitted": the thinking streams as empty text, so a turn that thinks for
+ * two minutes shows nothing at all (session 9895811a: `thinkingChars` 0 on all
+ * 82 calls, first token at the end of each). "summarized" returns a readable
+ * summary — visibility only, billed the same — as opencode, pi, jcode and
+ * grok-build already ask. `FREECODE_THINKING_DISPLAY=omitted` (per call)
+ * restores the default. Models that think only when asked (Opus 4.x, Haiku
+ * 4.5) are left alone: an adaptive config would switch thinking ON there.
+ */
+export function thinkingDisplay(
+  entry: Pick<ProviderCatalogueEntry, "id">,
+  model: string | undefined,
+): "summarized" | undefined {
+  if (entry.id !== "anthropic" || !model || !THINKS_BY_DEFAULT.test(model)) return undefined;
+  return process.env.FREECODE_THINKING_DISPLAY === "omitted" ? undefined : "summarized";
 }
 
 /**

@@ -45,6 +45,7 @@ left out.
 | Variable | Default | Purpose |
 |---|---|---|
 | `FREECODE_STAGNATION_FORCE_TEXT` | off | `1` lets signal B (no file change) take a build-mode run's tools away at 2× `stagnantTurnsThreshold` (10 turns) and force a text answer (`effect/loop-health.ts`). Off because reads and bash runs never reset the counter, so ordinary debugging reaches 10 turns before its first edit. Read-only modes always use `readOnlyExplorationLimit` (20). `eval ab`. |
+| `FREECODE_THINKING_DISPLAY` | `summarized` | What the Claude 5 models (which always think) send back of their thinking. `summarized`: a readable summary streams into the reasoning view; `omitted` (the API's own default) streams empty thinking, so a long think shows nothing until the answer. Visibility only, billed the same (`thinkingDisplay`, `providers/generic-provider.ts`). `eval ab`. |
 | `FREECODE_REPEATED_ERROR` | on | `0` turns off signal E, the "same error back after edits" detector and its one nudge (`agent/repeated-error.ts`). `eval ab`. |
 | `FREECODE_VERIFY_TESTS` | on | `0` skips the finish-time test run for changes of ≥3 files (`verify.tests: false` in settings). Runs each changed file's nearest `package.json` `test` script (`agent/verify-tests.ts`). `eval ab`. |
 | `FREECODE_VERIFY_TEST_COMMAND` | discovered | Test command to run at finish instead of each changed file's package `test` script (`verify.testCommand` in settings). |
