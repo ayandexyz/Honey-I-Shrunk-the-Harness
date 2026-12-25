@@ -62,7 +62,28 @@ test("applyEffort: merges into providerOptions rather than clobbering an existin
 
 test("catalogueDefaultEffort: FREECODE_DEFAULT_EFFORT=0 turns the catalogue default off", (t) => {
   t.after(() => delete process.env.FREECODE_DEFAULT_EFFORT);
-  assert.equal(catalogueDefaultEffort({ defaultEffort: "medium" }), "medium");
+  assert.equal(catalogueDefaultEffort({ id: "minimax", defaultEffort: "medium" }), "medium");
   process.env.FREECODE_DEFAULT_EFFORT = "0";
-  assert.equal(catalogueDefaultEffort({ defaultEffort: "medium" }), undefined);
+  assert.equal(catalogueDefaultEffort({ id: "minimax", defaultEffort: "medium" }), undefined);
+});
+
+test("Claude Opus 5.x defaults to low effort; other Claude models keep the API's", () => {
+  const anthropic = { id: "anthropic", defaultEffort: undefined };
+  for (const m of ["claude-opus-5-5", "claude-opus-5"]) {
+    assert.equal(catalogueDefaultEffort(anthropic, m), "low", m);
+  }
+  for (const m of ["claude-sonnet-5-5", "claude-opus-4-8", "claude-fable-5-1", "claude-opus-50", undefined]) {
+    assert.equal(catalogueDefaultEffort(anthropic, m), undefined, String(m));
+  }
+  // A per-model default is per provider: another endpoint serving the id keeps its own.
+  assert.equal(catalogueDefaultEffort({ id: "minimax", defaultEffort: "medium" }, "claude-opus-5-5"), "medium");
+});
+
+test("FREECODE_DEFAULT_EFFORT=0 turns the per-model default off too", () => {
+  process.env.FREECODE_DEFAULT_EFFORT = "0";
+  try {
+    assert.equal(catalogueDefaultEffort({ id: "anthropic", defaultEffort: undefined }, "claude-opus-5-5"), undefined);
+  } finally {
+    delete process.env.FREECODE_DEFAULT_EFFORT;
+  }
 });

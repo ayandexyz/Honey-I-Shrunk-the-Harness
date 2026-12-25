@@ -65,16 +65,34 @@ function hasAtOrBelow(
 }
 
 /**
- * The catalogue's `defaultEffort` unless `FREECODE_DEFAULT_EFFORT=0` turns it
- * off (read per call, so `eval ab` can measure the minimax/moonshotai
- * default against the vendor's own undeclared one).
+ * Per-model defaults that beat the provider's, for a model whose vendor
+ * default is worse than guessing. Claude Opus 5.x: the API's `medium` thinks
+ * 7–10K tokens before a one-line tool call in a long agentic turn (session
+ * 9895811a); jcode ships `low` for it ("strong enough at low effort for
+ * day-to-day coding/agentic work"), where pi, opencode and Claude Code leave
+ * `medium`. An explicit effort (`/effort`) always wins.
+ */
+const MODEL_DEFAULT_EFFORT: ReadonlyArray<{
+  provider: string;
+  model: RegExp;
+  effort: EffortLevel;
+}> = [{ provider: "anthropic", model: /^claude-opus-5(?![0-9])/, effort: "low" }];
+
+/**
+ * The default effort for a request that set none: a per-model default
+ * (`MODEL_DEFAULT_EFFORT`), else the catalogue's `defaultEffort`, unless
+ * `FREECODE_DEFAULT_EFFORT=0` turns both off (read per call, so `eval ab` can
+ * measure a default against the vendor's own).
  */
 export function catalogueDefaultEffort(
-  entry: Pick<ProviderCatalogueEntry, "defaultEffort">,
+  entry: Pick<ProviderCatalogueEntry, "id" | "defaultEffort">,
+  model?: string,
 ): EffortLevel | undefined {
-  return process.env.FREECODE_DEFAULT_EFFORT === "0"
-    ? undefined
-    : entry.defaultEffort;
+  if (process.env.FREECODE_DEFAULT_EFFORT === "0") return undefined;
+  const byModel = model
+    ? MODEL_DEFAULT_EFFORT.find((d) => d.provider === entry.id && d.model.test(model))
+    : undefined;
+  return byModel?.effort ?? entry.defaultEffort;
 }
 
 /**

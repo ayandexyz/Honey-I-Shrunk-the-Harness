@@ -92,6 +92,17 @@ test("anthropic: an unset effort stays unset — only minimax carries a defaultE
   assert.equal(opts.providerOptions, undefined);
 });
 
+test("anthropic: Claude Opus 5.x gets low effort by default; an explicit effort wins", () => {
+  const unset = buildGenerateOptions(anthropicEntry, modelHandle, { prompt: "hi", model: "claude-opus-5-5" });
+  assert.equal((unset.providerOptions as any).anthropic.effort, "low");
+  const chosen = buildGenerateOptions(anthropicEntry, modelHandle, {
+    prompt: "hi",
+    model: "claude-opus-5-5",
+    effort: "high",
+  });
+  assert.equal((chosen.providerOptions as any).anthropic.effort, "high");
+});
+
 test("anthropic (effortFamily set): effort is routed under providerOptions.anthropic", () => {
   const opts = buildGenerateOptions(anthropicEntry, modelHandle, {
     prompt: "hi",

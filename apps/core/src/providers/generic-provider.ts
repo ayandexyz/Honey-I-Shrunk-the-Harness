@@ -220,7 +220,7 @@ export function buildGenerateOptions(
     applyEffort(
       generateOptions,
       entry,
-      opts.effort ?? catalogueDefaultEffort(entry),
+      opts.effort ?? catalogueDefaultEffort(entry, resolvedModel),
       resolvedModel,
     );
   }
