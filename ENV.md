@@ -113,7 +113,7 @@ left out.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FREECODE_DEFAULT_EFFORT` | on | `0` stops sending a catalogue entry's `defaultEffort` (minimax and moonshotai: `medium`) when the session has not picked an effort, so the vendor's own default (max for both) applies (`providers/effort.ts`). Read per request. `eval ab`. |
+| `FREECODE_DEFAULT_EFFORT` | on | `0` stops sending FreeCode's default effort when the session has not picked one, so the vendor's own default applies (`providers/effort.ts`): a catalogue entry's `defaultEffort` (minimax and moonshotai: `medium`, vendor default max) and the per-model defaults (Claude Opus 5.x: `low`, vendor default `medium`). Read per request. `eval ab`. |
 | `FREECODE_ANTHROPIC_AUTH` | API key if one is configured, else a stored login | `oauth` uses your Claude Pro/Max subscription login, `api-key` the API key. Beats `providers.anthropic.authMode` in config. |
 | `FREECODE_OPENAI_AUTH` | stored choice | Same for OpenAI: `oauth` uses your ChatGPT Plus/Pro login through the Codex backend. |
 | `FREECODE_GEMINI_WEB_TOOLS` | on | `0` turns off the text-protocol tool bridge for the Gemini web-session provider. |
