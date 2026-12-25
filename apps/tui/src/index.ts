@@ -130,6 +130,7 @@ import { getMessageByQueueId } from "./state/message-store.js";
 import {
   setLiveOutputTokens,
   resetLiveOutputTokens,
+  setLiveActivity,
   bumpLiveInputTokens,
   resetLiveInputTokens,
   setLiveUsageTotals,
@@ -301,6 +302,8 @@ function resetSessionCacheTotals(): void {
 // Running length of streamed assistant text for the active turn, converted to a
 // live output-token estimate (~4 chars/token) for the in-progress line.
 let streamedChars = 0;
+/** Argument chars already counted into streamedChars, per streaming tool call. */
+const toolInputChars = new Map<string, number>();
 // Whether at least one `text` snapshot rendered during the active run. When it
 // did, the transcript already carries every internal turn's prose (final turn
 // included) and the RPC result's content must NOT be rendered again — it is
@@ -2005,6 +2008,19 @@ function handleToolEvent(event: StreamEvent) {
       }
       break;
     }
+    case "tool_input_progress": {
+      // Arguments count toward the live ↑ estimate like text does; the note
+      // says which tool is being written.
+      streamedChars += event.chars - (toolInputChars.get(event.toolCallId) ?? 0);
+      toolInputChars.set(event.toolCallId, event.chars);
+      setLiveOutputTokens(Math.round(streamedChars / 4));
+      setLiveActivity(`writing ${event.toolName} · ${formatTokenCount(event.chars)} chars`);
+      break;
+    }
+    case "tool_start": {
+      setLiveActivity("");
+      break;
+    }
     case "text_delta":
     case "thinking_delta": {
       // Drive the in-progress line's live output-token estimate from the
@@ -2259,6 +2275,8 @@ function beginCoreTurn(sessionId: string, queuedId?: string): void {
   // returns — and a notification turn can start during its final bookkeeping,
   // which would re-render the previous reply twice.
   streamedChars = 0;
+  toolInputChars.clear();
+  setLiveActivity("");
   resetLiveOutputTokens();
   resetLiveInputTokens();
   resetLiveUsageTotals();
@@ -2303,6 +2321,8 @@ async function submitPrompt(
   hasFirstMessage = true;
   // Reset the live streamed-token estimate for this turn.
   streamedChars = 0;
+  toolInputChars.clear();
+  setLiveActivity("");
   renderedTextThisRun = false;
   resetLiveOutputTokens();
   resetLiveInputTokens();

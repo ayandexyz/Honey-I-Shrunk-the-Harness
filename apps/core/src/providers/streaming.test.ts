@@ -303,3 +303,29 @@ test("normalizeAiSdkStream keeps an error's HTTP status", async () => {
   const err = chunks.find((c) => (c as { type: string }).type === "error");
   assert.deepEqual(err, { type: "error", error: "overloaded", statusCode: 529 });
 });
+
+// A tool call's arguments stream for minutes on a big `write`, before the
+// call exists; until 2026-12-25 they were dropped and the frontend showed
+// nothing (session 9895811a: one 22K-token write, 201s of silence).
+test("normalizeAiSdkStream reports a streaming tool call's argument size, then the call", async () => {
+  const chunks = (await collect(
+    normalizeAiSdkStream(
+      fakeStream([
+        { type: "tool-input-start", id: "t1", toolName: "write" },
+        { type: "tool-input-delta", id: "t1", delta: '{"filePath":' },
+        { type: "tool-input-delta", id: "t1", delta: '"a.ts"}' },
+        { type: "tool-input-end", id: "t1" },
+        { type: "tool-call", toolCallId: "t1", toolName: "write", input: { filePath: "a.ts" } },
+        { type: "finish", finishReason: "tool-calls" },
+      ]),
+    ),
+  )) as Array<{ type: string } & Record<string, unknown>>;
+  assert.deepEqual(
+    chunks.filter((c) => c.type === "tool_input_progress"),
+    [
+      { type: "tool_input_progress", id: "t1", name: "write", chars: 12 },
+      { type: "tool_input_progress", id: "t1", name: "write", chars: 19 },
+    ],
+  );
+  assert.ok(chunks.some((c) => c.type === "tool_call" && c.name === "write"));
+});

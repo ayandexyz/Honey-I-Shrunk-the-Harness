@@ -161,6 +161,8 @@ export interface ExecuteResult {
 export type ProviderChunk =
   | { type: "text_delta"; delta: string }
   | { type: "thinking_delta"; delta: string }
+  /** How much of a tool call's argument JSON has streamed so far. */
+  | { type: "tool_input_progress"; id: string; name: string; chars: number }
   | {
       type: "tool_call";
       id: string;
