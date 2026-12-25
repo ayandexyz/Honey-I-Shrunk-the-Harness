@@ -9,6 +9,7 @@
 
 import type { AgentEnvelope, AgentRole } from "./definitions/types.js";
 import type { EffortLevel } from "@thisisayande/freecode-shared";
+import type { ReasoningBlock } from "../providers/types.js";
 import { createRedirectState, type RedirectState } from "./redirect/policy.js";
 
 // =============================================================================
@@ -331,6 +332,14 @@ export type MessagePart =
   | { type: "text"; content: string }
   | { type: "code"; language: string; content: string }
   | { type: "tool"; tool: ToolCall; result?: string }
+  /**
+   * A signed thinking block, replayed only to the provider that produced it
+   * (`convertToCoreMessages`). The signature binds it to every byte before it,
+   * so it may only travel in an append-only history: in-memory only, never
+   * persisted, which a reload (next prompt, compaction) drops whole. Pruning
+   * is safe because it never rewrites a result already sent.
+   */
+  | { type: "reasoning"; provider: string; block: ReasoningBlock }
   | {
       type: "image";
       /** Base64-encoded image data (without the data:image/xxx;base64, prefix) */

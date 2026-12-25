@@ -85,6 +85,21 @@ test("minimax: an unset effort falls back to the catalogue's defaultEffort, not 
   assert.deepEqual((opts.providerOptions as any).anthropic, { effort: "medium" });
 });
 
+test("minimax: FREECODE_MINIMAX_THINKING=1 asks for thinking alongside the effort, and only for minimax", () => {
+  process.env.FREECODE_MINIMAX_THINKING = "1";
+  try {
+    const opts = buildGenerateOptions(minimaxEntry, modelHandle, { prompt: "hi" });
+    assert.deepEqual((opts.providerOptions as any).anthropic, {
+      thinking: { type: "adaptive" },
+      effort: "medium",
+    });
+    const other = buildGenerateOptions(anthropicEntry, modelHandle, { prompt: "hi" });
+    assert.equal((other.providerOptions as any)?.anthropic?.thinking, undefined);
+  } finally {
+    delete process.env.FREECODE_MINIMAX_THINKING;
+  }
+});
+
 test("anthropic: an unset effort stays unset — only minimax carries a defaultEffort fallback", () => {
   const opts = buildGenerateOptions(anthropicEntry, modelHandle, {
     prompt: "hi",

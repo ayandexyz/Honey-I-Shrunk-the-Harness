@@ -344,7 +344,15 @@ export function isPlainObject(
  * Transforms FreeCode internal Message structures to Vercel AI SDK ModelMessage formats.
  * Correctly splits assistant tool-calls and their results into consecutive assistant and tool messages.
  */
-export function convertToCoreMessages(messages: Message[]): ModelMessage[] {
+export function convertToCoreMessages(
+  messages: Message[],
+  /**
+   * Provider whose signed thinking blocks are sent back. A block is bound to
+   * the provider (and model) that wrote it, so any other provider's are left
+   * out; undefined sends none.
+   */
+  replayReasoningFor?: string,
+): ModelMessage[] {
   const coreMessages: ModelMessage[] = [];
 
   for (const msg of messages) {
@@ -394,6 +402,11 @@ export function convertToCoreMessages(messages: Message[]): ModelMessage[] {
       }
     } else if (msg.role === "assistant") {
       const textParts: string[] = [];
+      const reasoning: Array<{
+        type: "reasoning";
+        text: string;
+        providerOptions: { anthropic: { signature?: string; redactedData?: string } };
+      }> = [];
       const toolCalls: Array<{
         type: "tool-call";
         toolCallId: string;
@@ -408,7 +421,16 @@ export function convertToCoreMessages(messages: Message[]): ModelMessage[] {
       }> = [];
 
       for (const part of msg.parts) {
-        if (part.type === "text") {
+        if (part.type === "reasoning") {
+          if (replayReasoningFor && part.provider === replayReasoningFor) {
+            const { text, signature, redactedData } = part.block;
+            reasoning.push({
+              type: "reasoning",
+              text,
+              providerOptions: { anthropic: signature ? { signature } : { redactedData } },
+            });
+          }
+        } else if (part.type === "text") {
           // An empty text block is rejected by Anthropic — and as the tail it
           // also picks up applyMessageCaching's cache_control, which fails
           // every later request in the session. A turn whose only tool call
@@ -454,8 +476,9 @@ export function convertToCoreMessages(messages: Message[]): ModelMessage[] {
       }
 
       // If both text and tool calls exist, pack them as content parts in assistant message
+      // Thinking leads the message, as the provider wrote it.
       if (toolCalls.length > 0) {
-        const content: any[] = [];
+        const content: any[] = [...reasoning];
         if (textParts.length > 0) {
           content.push({ type: "text", text: textParts.join("\n\n") });
         }
@@ -467,8 +490,10 @@ export function convertToCoreMessages(messages: Message[]): ModelMessage[] {
       } else if (textParts.length > 0) {
         coreMessages.push({
           role: "assistant",
-          content: textParts.join("\n\n"),
-        });
+          content: reasoning.length
+            ? [...reasoning, { type: "text", text: textParts.join("\n\n") }]
+            : textParts.join("\n\n"),
+        } as AssistantModelMessage);
       }
 
       // Append tool results as a separate 'tool' role message immediately following the assistant message

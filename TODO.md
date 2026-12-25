@@ -11,6 +11,21 @@ be "fixed" → `docs/DECISIONS.md`.
 
 ## Small known limitations
 
+### MiniMax-M3 never thinks under FreeCode (found 2026-12-25)
+
+**Status:** real fix, needs `eval ab`.
+
+MiniMax's Anthropic-compatible endpoint returns thinking blocks (signed) only
+when the request carries a `thinking` param; `output_config.effort` alone —
+all FreeCode sends (`defaultEffort: "medium"`, `catalogue.ts`) — gets a plain
+text answer at every effort level (probed 2026-12-25: `effort: "high"` → text
+only; `thinking: {type: "adaptive"}` → a signed thinking block). So every
+MiniMax-M3 session and eval so far ran with no reasoning at all, and the
+thinking replay (`FREECODE_REPLAY_THINKING`) has nothing to replay there. Sending
+`thinking: {type: "adaptive"}` for MiniMax changes behaviour and cost on the
+suite every eval baseline uses: A/B it on both suites before turning it on, and
+read the playbook/improve results recorded before it as no-thinking numbers.
+
 ### A memory extraction that always fails is invisible (found 2026-12-06)
 
 **Status:** real fix.

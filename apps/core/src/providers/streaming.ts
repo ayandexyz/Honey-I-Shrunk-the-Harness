@@ -5,10 +5,22 @@
 // same transform. Non-AI-SDK providers (e.g. MiniMax) can bypass this.
 // =============================================================================
 
-import type { ProviderChunk, ExecuteResult } from "./types.js";
+import type { ProviderChunk, ExecuteResult, ReasoningBlock } from "./types.js";
 import { mapUsage } from "./provider-shared.js";
 
 type SdkChunk = { type: string } & Record<string, unknown>;
+
+/** `providerMetadata.anthropic.{signature,redactedData}`, where present. */
+export function anthropicReasoningMeta(
+  part: object,
+): Pick<ReasoningBlock, "signature" | "redactedData"> {
+  const a = ((part as { providerMetadata?: unknown }).providerMetadata as { anthropic?: Record<string, unknown> } | undefined)
+    ?.anthropic;
+  const out: Pick<ReasoningBlock, "signature" | "redactedData"> = {};
+  if (typeof a?.signature === "string" && a.signature) out.signature = a.signature;
+  if (typeof a?.redactedData === "string" && a.redactedData) out.redactedData = a.redactedData;
+  return out;
+}
 
 function finishReasonToStop(reason: unknown): ExecuteResult["stopReason"] {
   if (reason === "tool-calls") return "tool_use";
@@ -30,6 +42,7 @@ export async function* normalizeAiSdkStream(
   let stopReason: ExecuteResult["stopReason"] = "stop";
   let usageEmitted = false;
   let echoedModel: string | undefined;
+  const reasoning = new Map<string, ReasoningBlock>();
 
   for await (const chunk of fullStream) {
     switch (chunk.type) {
@@ -48,10 +61,31 @@ export async function* normalizeAiSdkStream(
         if (delta) yield { type: "text_delta", delta };
         break;
       }
+      // A thinking block is assembled by id: its text from the deltas, its
+      // signature from a final empty delta (`signature_delta`), redacted data
+      // from its start. Only a block that carries one of those is kept —
+      // without it the provider cannot accept the block back.
+      case "reasoning-start": {
+        const open = { text: "", ...anthropicReasoningMeta(chunk) };
+        reasoning.set(String(chunk.id), open);
+        break;
+      }
       case "reasoning":
       case "reasoning-delta": {
         const delta = pickDelta(chunk);
+        const open = reasoning.get(String(chunk.id));
+        if (open) Object.assign(open, anthropicReasoningMeta(chunk), { text: open.text + delta });
         if (delta) yield { type: "thinking_delta", delta };
+        break;
+      }
+      case "reasoning-end": {
+        const id = String(chunk.id);
+        const open = reasoning.get(id);
+        reasoning.delete(id);
+        if (open) Object.assign(open, anthropicReasoningMeta(chunk));
+        if (open && (open.signature || open.redactedData)) {
+          yield { type: "reasoning_block", block: open };
+        }
         break;
       }
       case "tool-call": {
