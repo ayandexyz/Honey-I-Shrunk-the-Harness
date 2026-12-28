@@ -4088,7 +4088,7 @@ dependencies = [
 
 [[package]]
 name = "jcode-desktop"
-version = "0.6.22"
+version = "0.6.23"
 dependencies = [
  "anyhow",
  "async-channel",
